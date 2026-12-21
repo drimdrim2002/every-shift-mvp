@@ -7,7 +7,13 @@ interface VercelRewrite {
   destination: string;
 }
 
+interface VercelCron {
+  path: string;
+  schedule: string;
+}
+
 interface VercelConfig {
+  crons?: VercelCron[];
   rewrites?: VercelRewrite[];
 }
 
@@ -34,6 +40,15 @@ describe('vercel routing contract', () => {
     expect(config.rewrites?.[1]).toEqual({
       source: '/(.*)',
       destination: '/index.html',
+    });
+  });
+
+  it('registers the daily supabase keepalive cron route', () => {
+    const config = readVercelConfig();
+
+    expect(config.crons).toContainEqual({
+      path: '/api/keepalive',
+      schedule: '0 0 * * *',
     });
   });
 });

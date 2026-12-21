@@ -14,6 +14,7 @@ import {
   getUserHomeRoutePath,
   isAccessStateRoutePath,
   isAuthPagePath,
+  isPublicDemoRoutePath,
   isPublicRootRoutePath,
   isScheduleStep5RoutePath,
   normalizeAppContractPath,
@@ -37,6 +38,7 @@ interface ResolveAuthNavigationTargetInput {
   isAuthenticated: boolean;
   accessState: AccessState | null;
   abilities?: AccessAbilities;
+  isDemo?: boolean;
 }
 
 interface ResolveRouteAccessTargetInput {
@@ -76,8 +78,16 @@ export function resolveAuthNavigationTarget({
   toPath,
   isAuthenticated,
   accessState,
+  isDemo = false,
 }: ResolveAuthNavigationTargetInput): string | null {
   if (!isAuthenticated) {
+    return null;
+  }
+
+  if (
+    isDemo &&
+    (isPublicDemoRoutePath(toPath) || isAuthPagePath(toPath) || isPublicRootRoutePath(toPath))
+  ) {
     return null;
   }
 

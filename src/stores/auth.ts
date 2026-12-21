@@ -1,11 +1,18 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { requestDemoSession } from '@/api/demoAuth'
 import { supabase } from '@/api/supabase'
 import type { User } from '@supabase/supabase-js'
 import { OAUTH_CALLBACK_ROUTE_PATH } from '@/constants/routes'
 import { useOrganizationStore } from '@/stores/organization'
 import { useScheduleStore } from '@/stores/schedule'
 import { useRbacStore } from '@/stores/rbac'
+import {
+  DEFAULT_DEMO_ORGANIZATION_ID,
+  DEFAULT_DEMO_SCHEDULE_KEY,
+  getDemoOrganizationIdFromUser,
+  isDemoUser,
+} from '@/utils/demoMode'
 import type {
   OAuthCallbackResult,
   SocialAuthIntent,
@@ -51,6 +58,7 @@ function buildSupabaseOAuthInput(
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null)
   const loading = ref(false)
+  const isDemo = computed(() => isDemoUser(user.value))
   let pendingSessionCheck: Promise<void> | null = null
 
   function resolveAccessScope(userId: string | null) {
@@ -93,12 +101,92 @@ export const useAuthStore = defineStore('auth', () => {
     useScheduleStore().syncWithAccessScope(resolveAccessScope(nextUser.id))
   }
 
+  async function clearDemoSession() {
+    if (!isDemoUser(user.value)) {
+      return
+    }
+
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    if (error) {
+      console.warn('[auth] Local demo signOut warning:', error.message)
+    }
+
+    syncAuthUser(null)
+  }
+
+  async function startDemoSession() {
+    loading.value = true
+    try {
+      const rbacStore = useRbacStore()
+
+      if (user.value && isDemoUser(user.value)) {
+        await rbacStore.ensureAccessContextLoaded()
+        const existingDemoOrgId =
+          getDemoOrganizationIdFromUser(user.value) ?? DEFAULT_DEMO_ORGANIZATION_ID
+        if (rbacStore.selectedOrganizationId !== existingDemoOrgId) {
+          await rbacStore.selectOrganization(existingDemoOrgId)
+        }
+
+        return {
+          success: true as const,
+          organizationId: existingDemoOrgId,
+          defaultScheduleKey: DEFAULT_DEMO_SCHEDULE_KEY,
+        }
+      }
+
+      if (user.value) {
+        await supabase.auth.signOut({ scope: 'local' })
+        syncAuthUser(null)
+      }
+
+      const demoSession = await requestDemoSession()
+      const { data, error } = await supabase.auth.setSession({
+        access_token: demoSession.accessToken,
+        refresh_token: demoSession.refreshToken,
+      })
+
+      if (error) {
+        throw error
+      }
+
+      const sessionUser = data.user ?? data.session?.user ?? null
+      if (!sessionUser) {
+        throw new Error('데모 사용자 세션을 초기화하지 못했습니다.')
+      }
+
+      await syncAndHydrateAuthUser(sessionUser)
+      if (rbacStore.selectedOrganizationId !== demoSession.organizationId) {
+        await rbacStore.selectOrganization(demoSession.organizationId)
+      }
+
+      return {
+        success: true as const,
+        organizationId: demoSession.organizationId,
+        defaultScheduleKey: demoSession.defaultScheduleKey,
+      }
+    } catch (error: unknown) {
+      return {
+        success: false as const,
+        error:
+          error instanceof Error
+            ? error.message
+            : '샘플 병동 화면을 준비하지 못했습니다. 잠시 후 다시 시도해주세요.',
+      }
+    } finally {
+      loading.value = false
+    }
+  }
+
   /**
    * 이메일/비밀번호 로그인
    */
   async function login(email: string, password: string) {
     loading.value = true
     try {
+      if (isDemoUser(user.value)) {
+        await clearDemoSession()
+      }
+
       const rbacStore = useRbacStore()
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
@@ -123,6 +211,10 @@ export const useAuthStore = defineStore('auth', () => {
   async function startOAuth(provider: SocialAuthProviderId, intent: SocialAuthIntent) {
     loading.value = true
     try {
+      if (isDemoUser(user.value)) {
+        await clearDemoSession()
+      }
+
       const { error } = await supabase.auth.signInWithOAuth(
         buildSupabaseOAuthInput(provider, intent),
       )
@@ -146,7 +238,10 @@ export const useAuthStore = defineStore('auth', () => {
    * 로그아웃
    */
   async function logout() {
-    const { error } = await supabase.auth.signOut()
+    const signOutOptions = isDemoUser(user.value) ? ({ scope: 'local' } as const) : undefined
+    const { error } = signOutOptions
+      ? await supabase.auth.signOut(signOutOptions)
+      : await supabase.auth.signOut()
     if (error) {
       throw error
     }
@@ -215,8 +310,11 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     user,
     loading,
+    isDemo,
     login,
     startOAuth,
+    startDemoSession,
+    clearDemoSession,
     logout,
     checkSession,
     refreshSessionContext,

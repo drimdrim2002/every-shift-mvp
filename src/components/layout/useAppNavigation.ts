@@ -16,6 +16,7 @@ import {
   isScheduleRoutePath,
   isUserHomeRoutePath,
 } from '@/constants/routes'
+import { useDemoModalStore } from '@/stores/demoModal'
 import { useRbacStore } from '@/stores/rbac'
 import { isSetupEntryMode } from '@/utils/scheduleEntryMode'
 
@@ -117,6 +118,11 @@ export function useAppNavigation(): {
   })
 
   async function navigateToNavigationItem(key: string): Promise<void> {
+    if (rbacStore.isDemo && key === getDashboardCreateScheduleRouteKey()) {
+      useDemoModalStore().openReadOnlyModal('새 근무표 생성')
+      return
+    }
+
     await router.push(key)
   }
 

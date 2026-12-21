@@ -95,6 +95,22 @@
             회원가입
           </n-button>
         </div>
+
+        <div
+          data-test="login-demo-callout"
+          class="mt-4 border-t border-slate-100 pt-4 text-center text-xs leading-5 text-slate-600 sm:text-sm"
+        >
+          <span>가입 전에 실제 병동 샘플 근무표를 먼저 확인해 보세요 → </span>
+          <n-button
+            data-test="login-to-demo"
+            text
+            type="primary"
+            class="align-baseline font-semibold"
+            @click="moveToDemo"
+          >
+            샘플 병동 바로 보기
+          </n-button>
+        </div>
       </n-card>
     </div>
   </AuthPageShell>
@@ -107,7 +123,12 @@ import type { FormInst, FormItemRule } from 'naive-ui'
 import { NAlert, NButton, NCard, NForm, NFormItem, NInput } from 'naive-ui'
 import AuthPageShell from '@/components/auth/AuthPageShell.vue'
 import SocialAuthOptions from '@/components/auth/SocialAuthOptions.vue'
-import { LOGIN_ROUTE_PATH, SIGNUP_ROUTE_PATH, resolvePostAuthRedirectPath } from '@/constants/routes'
+import {
+  LOGIN_ROUTE_PATH,
+  PUBLIC_DEMO_ROUTE_PATH,
+  SIGNUP_ROUTE_PATH,
+  resolvePostAuthRedirectPath,
+} from '@/constants/routes'
 import { useAuthStore } from '@/stores/auth'
 import { showError, showSuccess } from '@/utils/message'
 import type { SocialAuthProviderId } from '@/types/auth'
@@ -223,5 +244,9 @@ async function handleLogin() {
 
 function moveToSignup() {
   router.push(SIGNUP_ROUTE_PATH)
+}
+
+function moveToDemo() {
+  router.push(PUBLIC_DEMO_ROUTE_PATH)
 }
 </script>

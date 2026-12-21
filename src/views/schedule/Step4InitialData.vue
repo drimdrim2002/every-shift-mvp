@@ -639,6 +639,7 @@ import {
 } from '@/utils/preceptorPairDisplayOrder';
 import { buildEmployeeCalendarPages, findEmployeePageIndex } from '@/utils/employeeCalendarPagination';
 import { getCurrentMonthGridDates } from '@/components/schedule/request-entry/requestEntryUtils';
+import { useDemoGuard } from '@/composables/useDemoGuard';
 
 const router = useRouter();
 const route = useRoute();
@@ -646,6 +647,7 @@ const authStore = useAuthStore();
 const scheduleStore = useScheduleStore();
 const orgStore = useOrganizationStore();
 const grid = useScheduleGrid();
+const { guardDemoWrite } = useDemoGuard();
 const CALENDAR_PAGE_SIZE = 10;
 
 const isSubmitting = ref(false);
@@ -2750,6 +2752,7 @@ async function persistStep4PreferenceMaps(
 }
 
 async function handleSave(): Promise<{ scheduleId: string; previewVersionId: string } | undefined> {
+  if (guardDemoWrite('요청사항 저장')) return;
   if (!scheduleStore.basicInfo) return;
   if (step4MutationBlockedReason.value) {
     showInfo(step4MutationBlockedReason.value);
@@ -2777,6 +2780,7 @@ async function handleSave(): Promise<{ scheduleId: string; previewVersionId: str
 }
 
 async function handleSaveAppliedChanges(): Promise<void> {
+  if (guardDemoWrite('요청사항 저장')) return;
   if (isSavingStep4Preferences.value) return;
 
   const disabledReason = saveAppliedChangesDisabledReason.value;
@@ -2849,6 +2853,7 @@ async function buildPendingHandoffContext(): Promise<{
 }
 
 async function handleNext() {
+  if (guardDemoWrite('근무표 생성')) return;
   if (isSubmitting.value) return;
 
   if (hasUnappliedDraft.value) {

@@ -70,9 +70,11 @@ import { useOrganizationStore } from '@/stores/organization';
 import type { OffRequestPolicySetupRequest, OffRequestPolicySetupResponse } from '@/types/ops';
 import { showError, showSuccess } from '@/utils/message';
 import { getAppHomeRoutePath, getOpsOrganizationSetupRoutePath } from '@/constants/routes';
+import { useDemoGuard } from '@/composables/useDemoGuard';
 
 const router = useRouter();
 const organizationStore = useOrganizationStore();
+const { guardDemoWrite } = useDemoGuard();
 
 const loading = ref(false);
 const saving = ref(false);
@@ -112,6 +114,9 @@ async function loadPolicySetup() {
 }
 
 async function handleSave(value: OffRequestPolicySetupRequest) {
+  if (guardDemoWrite('Off 사용 기준 저장')) {
+    return;
+  }
   saving.value = true;
 
   try {

@@ -5,6 +5,7 @@ import { loadAllOrganizations } from '@/api/organization'
 import { supabase } from '@/api/supabase'
 import { useOrganizationStore } from '@/stores/organization'
 import { useScheduleStore } from '@/stores/schedule'
+import { isDemoUser } from '@/utils/demoMode'
 import {
   buildAccessAbilities,
   buildOrganizationOptions,
@@ -378,6 +379,7 @@ export const useRbacStore = defineStore('rbac', () => {
     }),
   )
 
+  const isDemo = computed(() => isDemoUser(sessionUser.value))
   const accessState = computed<AccessState>(() => resolution.value.accessState)
   const effectiveMembership = computed(() => resolution.value.effectiveMembership)
   const abilities = computed(() =>
@@ -385,6 +387,7 @@ export const useRbacStore = defineStore('rbac', () => {
       accessState: accessState.value,
       selectedOrganizationId: selectedOrganizationId.value,
       effectiveMembership: effectiveMembership.value,
+      isDemo: isDemo.value,
     }),
   )
 
@@ -507,6 +510,7 @@ export const useRbacStore = defineStore('rbac', () => {
   }
 
   return {
+    isDemo,
     accessState,
     abilities,
     effectiveMembership,

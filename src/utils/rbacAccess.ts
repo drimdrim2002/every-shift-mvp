@@ -256,6 +256,17 @@ export function deriveAccessState({
 }
 
 export function buildAccessAbilities(input: BuildAccessAbilitiesInput): AccessAbilities {
+  if (input.isDemo && input.effectiveMembership?.status === 'approved') {
+    return {
+      canViewApprovalQueue: false,
+      canSwitchOrganization: false,
+      canViewRestrictedUserHome: false,
+      canManageOrganizationSetup: true,
+      canManageEmployees: true,
+      canManageSchedules: true,
+    }
+  }
+
   if (input.accessState === 'super_active') {
     return {
       canViewApprovalQueue: true,

@@ -75,6 +75,7 @@ export function mapErrorToStatus(code: string): number {
       return 401;
     case 'organization_context_missing':
     case 'organization_access_denied':
+    case 'demo_read_only':
       return 403;
     case 'already_finalized':
     case 'invalid_selection_state':

@@ -36,9 +36,16 @@
             </p>
             <div class="mt-6 grid grid-cols-2 items-center justify-center gap-3 sm:mt-7 sm:flex sm:flex-wrap">
               <RouterLink
+                data-test="public-hero-demo"
+                :to="PUBLIC_DEMO_ROUTE_PATH"
+                class="col-span-2 inline-flex min-h-11 items-center justify-center rounded-md bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800"
+              >
+                로그인 없이 샘플 병동 바로 보기
+              </RouterLink>
+              <RouterLink
                 data-test="public-hero-signup"
                 :to="signupRouteLocation"
-                class="inline-flex min-h-11 items-center justify-center rounded-md bg-gray-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-gray-800"
+                class="inline-flex min-h-11 items-center justify-center rounded-md border border-gray-900 bg-white px-5 py-3 text-sm font-semibold text-gray-950 transition hover:bg-gray-50"
               >
                 회원 가입
               </RouterLink>
@@ -121,6 +128,13 @@
             </p>
           </div>
           <div class="flex flex-wrap gap-3 lg:justify-end">
+            <RouterLink
+              data-test="public-bottom-demo"
+              :to="PUBLIC_DEMO_ROUTE_PATH"
+              class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 sm:w-auto"
+            >
+              샘플 병동 바로 보기
+            </RouterLink>
             <a
               data-test="public-bottom-inquiry"
               :href="inquiryFormUrl"
@@ -143,7 +157,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import PublicHeader from '@/components/public/PublicHeader.vue'
 import LandingProductPreview from '@/components/public/LandingProductPreview.vue'
 import { getPublicInquiryFormUrl } from '@/config/publicInquiry'
-import { SIGNUP_ROUTE_PATH } from '@/constants/routes'
+import { PUBLIC_DEMO_ROUTE_PATH, SIGNUP_ROUTE_PATH } from '@/constants/routes'
 import {
   publicLandingHero,
   visiblePublicLandingSections,

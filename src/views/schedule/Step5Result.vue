@@ -734,6 +734,7 @@ import {
 } from '@/api/schedule';
 import { useScheduleSolverRequest } from '@/composables/useScheduleSolverRequest';
 import { evaluateScheduleCompliance } from '@/utils/scheduleCompliance';
+import { useDemoGuard } from '@/composables/useDemoGuard';
 import { hasUsableAssignments } from '@/utils/scheduleAssignments';
 import { exportToExcel } from '@/utils/excel';
 import { showSuccess, showError, showInfo } from '@/utils/message';
@@ -784,6 +785,7 @@ const CALENDAR_PAGE_SIZE = 10;
 const calendarPage = ref(1);
 const authStore = useAuthStore();
 const scheduleStore = useScheduleStore();
+const { guardDemoWrite, notifyDemoExcelDownloaded } = useDemoGuard();
 const organizationStore = useOrganizationStore();
 const scheduleSolverRequest = useScheduleSolverRequest();
 
@@ -2778,6 +2780,9 @@ async function handleStartSolver(options: {
   skipPreferenceReset?: boolean;
   successMessage?: string;
 } = {}) {
+  if (guardDemoWrite('근무표 생성')) {
+    return;
+  }
   if (isStartingSolver.value || solver.status.value === 'running') {
     return;
   }
@@ -3420,6 +3425,9 @@ async function handleToggleCompareVersion(versionId: string) {
 }
 
 async function handleSelectCandidateVersion(versionId: string) {
+  if (guardDemoWrite('근무표안 선택 변경')) {
+    return;
+  }
   if (lockedVersionId.value && versionId !== lockedVersionId.value) {
     return;
   }
@@ -3459,6 +3467,9 @@ function getDeleteVersionReplacement(versionId: string): string | undefined {
 }
 
 async function handleDeleteVersion(versionId: string) {
+  if (guardDemoWrite('근무표안 삭제')) {
+    return;
+  }
   if (versionId === previewVersionId.value) {
     return;
   }
@@ -3496,6 +3507,9 @@ async function handleDeleteVersion(versionId: string) {
 }
 
 async function handlePrimaryAction() {
+  if (guardDemoWrite('근무표 상태 변경')) {
+    return;
+  }
   if (isPrimaryActionRunning.value) {
     return;
   }
@@ -3548,6 +3562,9 @@ async function handlePrimaryAction() {
 }
 
 async function handleFinalizeAction() {
+  if (guardDemoWrite('근무표 확정')) {
+    return;
+  }
   if (isFinalizeActionDisabled.value) {
     if (complianceFinalizeBlockReason.value) {
       showInfo(complianceFinalizeBlockReason.value);
@@ -3563,6 +3580,9 @@ async function handleFinalizeAction() {
 }
 
 function handleUnfinalizeAction() {
+  if (guardDemoWrite('확정 취소')) {
+    return;
+  }
   if (isUnfinalizeActionDisabled.value) {
     return;
   }
@@ -3608,6 +3628,9 @@ function isCurrentMonthDate(date: string) {
 }
 
 function handleAssignmentUpdate(payload: { employeeId: string; date: string; shiftCode: string }) {
+  if (guardDemoWrite('근무칸 수정')) {
+    return;
+  }
   if (isReadonlyGrid.value || !isCurrentMonthDate(payload.date)) {
     return;
   }
@@ -3675,6 +3698,9 @@ async function prepareVersionForRegenerate() {
 }
 
 async function handleRegenerate() {
+  if (guardDemoWrite('근무표 재생성')) {
+    return;
+  }
   if (!canMutatePreviewVersion.value || !previewVersionId.value) {
     showInfo('현재 보는 근무표안 상태에서는 생성할 수 없습니다.');
     return;
@@ -3737,6 +3763,9 @@ async function handleRegenerate() {
 }
 
 function handleCreateCompareCandidate() {
+  if (guardDemoWrite('새 근무표안 만들기')) {
+    return;
+  }
   if (!canMutatePreviewVersion.value) {
     showInfo('현재 보는 근무표안 상태에서는 새 근무표안을 만들 수 없습니다.');
     return;
@@ -3774,6 +3803,7 @@ function handleExport() {
       filename
     );
     showSuccess('엑셀 파일이 다운로드되었습니다');
+    notifyDemoExcelDownloaded();
   } catch (error) {
     showError('다운로드 실패');
     console.warn('Excel export error:', error);
@@ -3781,6 +3811,9 @@ function handleExport() {
 }
 
 function handleSave() {
+  if (guardDemoWrite('근무표 저장')) {
+    return;
+  }
   if (!canMutatePreviewVersion.value || !previewVersionId.value) {
     showInfo('현재 보는 근무표안 상태에서는 편집할 수 없습니다.');
     return;
@@ -3947,6 +3980,9 @@ async function handleDeleteWholeMonthSchedule() {
 }
 
 async function handleDeleteMonthSchedule() {
+  if (guardDemoWrite('근무표 삭제')) {
+    return;
+  }
   const basicInfo = scheduleStore.basicInfo;
   if (!basicInfo?.organizationId || !basicInfo.month) {
     showError('조직 또는 월 정보를 찾을 수 없습니다.');
@@ -3978,6 +4014,9 @@ function handleDeleteScopeModalVisibility(show: boolean) {
 }
 
 async function handleConfirmDeleteScope() {
+  if (guardDemoWrite('근무표 삭제')) {
+    return;
+  }
   if (isDeleteScopeConfirmDisabled.value || !selectedDeleteScope.value) {
     return;
   }

@@ -404,6 +404,7 @@ import { NButton, NSpin, NBadge, NModal, NForm, NFormItem, NDatePicker } from 'n
 import { useOrganizationStore } from '@/stores/organization';
 import { useRbacStore } from '@/stores/rbac';
 import { useScheduleStore } from '@/stores/schedule';
+import { useDemoGuard } from '@/composables/useDemoGuard';
 import AppContainer from '@/components/layout/AppContainer.vue';
 import {
   getPhase2ScheduleCompare,
@@ -444,6 +445,7 @@ const router = useRouter();
 const orgStore = useOrganizationStore();
 const rbacStore = useRbacStore();
 const scheduleStore = useScheduleStore();
+const { guardDemoWrite } = useDemoGuard();
 
 const DASHBOARD_CREATE_SCHEDULE_QUERY_KEY = 'createSchedule';
 const DASHBOARD_CREATE_SCHEDULE_QUERY_VALUE = '1';
@@ -1010,6 +1012,9 @@ async function refreshExistingScheduleMonths() {
 }
 
 async function handleCreateNew() {
+  if (guardDemoWrite('새 근무표 생성')) {
+    return;
+  }
   if (!canManageSchedules.value) {
     return;
   }
@@ -1244,6 +1249,10 @@ function isMonthDateDisabled(timestamp: number, detail: DatePickerDisableDetail)
 }
 
 async function handleMonthConfirm() {
+  if (guardDemoWrite('새 근무표 생성')) {
+    showMonthModal.value = false;
+    return false;
+  }
   // 월 선택 확인
   if (!monthForm.value.month) {
     showWarning('계획월을 선택해주세요');

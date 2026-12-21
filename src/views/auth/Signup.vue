@@ -36,6 +36,22 @@
         :loading-provider="loadingProvider"
         @start-social="handleSocialStart"
       />
+
+      <div
+        data-test="signup-demo-callout"
+        class="mt-5 border-t border-slate-100 pt-4 text-center text-xs leading-5 text-slate-600 sm:text-sm"
+      >
+        <span>가입 전에 실제 병동 샘플 근무표를 먼저 확인해 보세요 → </span>
+        <n-button
+          data-test="signup-to-demo"
+          text
+          type="primary"
+          class="align-baseline font-semibold"
+          @click="moveToDemo"
+        >
+          샘플 병동 바로 보기
+        </n-button>
+      </div>
     </n-card>
   </AuthPageShell>
 </template>
@@ -43,11 +59,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NAlert, NCard } from 'naive-ui'
+import { NAlert, NButton, NCard } from 'naive-ui'
 import AuthPageShell from '@/components/auth/AuthPageShell.vue'
 import SignupApplicationForm from '@/components/auth/SignupApplicationForm.vue'
 import SocialAuthOptions from '@/components/auth/SocialAuthOptions.vue'
-import { LOGIN_ROUTE_PATH } from '@/constants/routes'
+import { LOGIN_ROUTE_PATH, PUBLIC_DEMO_ROUTE_PATH } from '@/constants/routes'
 import { useAuthStore } from '@/stores/auth'
 import type { SocialAuthProviderId } from '@/types/auth'
 import type { SignupNextState, SignupRole } from '@/types/signup'
@@ -96,5 +112,9 @@ async function handleSocialStart(provider: SocialAuthProviderId) {
 function moveToLogin() {
   const suffix = resultNextState.value ? `?signupState=${resultNextState.value}` : ''
   router.push(`${LOGIN_ROUTE_PATH}${suffix}`)
+}
+
+function moveToDemo() {
+  router.push(PUBLIC_DEMO_ROUTE_PATH)
 }
 </script>

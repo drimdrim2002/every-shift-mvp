@@ -185,6 +185,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useScheduleStore } from '@/stores/schedule';
 import { useOrganizationStore } from '@/stores/organization';
 import { useRbacStore } from '@/stores/rbac';
+import { useDemoGuard } from '@/composables/useDemoGuard';
 import { applyEmployeeImport, replaceOrganizationRoster } from '@/api/ops';
 import {
   getLatestScheduleByOrganizationMonth,
@@ -209,6 +210,7 @@ const authStore = useAuthStore();
 const scheduleStore = useScheduleStore();
 const orgStore = useOrganizationStore();
 const rbacStore = useRbacStore();
+const { guardDemoWrite } = useDemoGuard();
 
 // State
 const activeTab = ref<'manual' | 'excel'>('manual');
@@ -366,11 +368,17 @@ async function reloadEmployeesFromOrganization(orgId: string): Promise<boolean> 
 
 // 직원 추가 핸들러
 function handleAddEmployee(employee: EmployeeInput) {
+  if (guardDemoWrite('직원 추가')) {
+    return;
+  }
   employees.value = sortByEmployeeId([...employees.value, employee]);
 }
 
 // 직원 수정 핸들러
 function handleEditEmployee(index: number, employee: EmployeeInput) {
+  if (guardDemoWrite('직원 수정')) {
+    return;
+  }
   const updated = [...employees.value];
   updated[index] = employee;
   employees.value = sortByEmployeeId(updated);
@@ -378,11 +386,17 @@ function handleEditEmployee(index: number, employee: EmployeeInput) {
 
 // 직원 삭제 핸들러
 function handleDeleteEmployee(index: number) {
+  if (guardDemoWrite('직원 삭제')) {
+    return;
+  }
   employees.value = employees.value.filter((_, i) => i !== index);
 }
 
 // 엑셀 업로드 핸들러
 function handleExcelUpload(uploadedEmployees: EmployeeInput[]) {
+  if (guardDemoWrite('직원 엑셀 업로드')) {
+    return;
+  }
   employees.value = sortByEmployeeId(uploadedEmployees);
   showSuccess(`${uploadedEmployees.length}명의 직원이 업로드되었습니다.`);
 }
@@ -623,6 +637,9 @@ async function confirmAndSave(options?: { onSaved?: () => void }) {
 
 // 저장 핸들러
 async function handleSave() {
+  if (guardDemoWrite('직원 정보 저장')) {
+    return;
+  }
   if (!hasUnsavedChanges.value) {
     showInfo('변경된 데이터가 없습니다');
     return;
@@ -632,6 +649,14 @@ async function handleSave() {
 }
 
 async function handleNext() {
+  if (rbacStore.isDemo) {
+    if (hasUnsavedChanges.value || !isSetupEntry.value) {
+      guardDemoWrite('직원 정보 저장');
+      return;
+    }
+    router.push(getAppHomeRoutePath());
+    return;
+  }
   if (isSetupEntry.value) {
     if (!hasUnsavedChanges.value) {
       router.push(getAppHomeRoutePath());

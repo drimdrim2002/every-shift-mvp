@@ -108,9 +108,22 @@ function toContractError(error: unknown): never {
   throw error;
 }
 
-function assertScheduleAdmin(
-  access: Awaited<ReturnType<typeof resolveOrganizationAccessContext>>
+function assertScheduleAdminOrDemoRead(
+  access: Awaited<ReturnType<typeof resolveOrganizationAccessContext>>,
+  request: Request
 ): void {
+  if (access.isDemo) {
+    if (request.method.toUpperCase() === 'GET') {
+      return;
+    }
+
+    throw new ContractError(
+      'demo_read_only',
+      'Demo Read-Only: mutations are disabled in demo mode',
+      403
+    );
+  }
+
   if (access.isSuper || access.organizationRole === 'admin') {
     return;
   }
@@ -134,7 +147,7 @@ export async function resolveAuthContext(
 
   try {
     const access = await resolveOrganizationAccessContext(authClient, repositoryClient, request);
-    assertScheduleAdmin(access);
+    assertScheduleAdminOrDemoRead(access, request);
 
     return {
       userId: access.userId,

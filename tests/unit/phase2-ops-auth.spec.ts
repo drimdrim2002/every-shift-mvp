@@ -204,4 +204,53 @@ describe('phase2 ops auth', () => {
       status: 403,
     });
   });
+
+  it('allows GET requests for approved read-only demo sessions and blocks non-GET mutations with 403 demo_read_only', async () => {
+    const demoAuthClient = createAuthClient({
+      app_metadata: { is_demo: true },
+    });
+    const demoRepoClient = createRepositoryClient({
+      profile: {
+        global_role: 'user',
+        account_status: 'active',
+      },
+      membership: {
+        organization_id: '00000000-0000-0000-0000-0000000000d0',
+        role: 'user',
+        status: 'approved',
+      },
+    });
+
+    const getRequest = new Request(
+      'http://localhost/functions/v1/phase2-ops/checklist?organizationId=00000000-0000-0000-0000-0000000000d0',
+      {
+        method: 'GET',
+        headers: new Headers({
+          Authorization: 'Bearer demo-token',
+          'X-Organization-Id': '00000000-0000-0000-0000-0000000000d0',
+        }),
+      }
+    );
+
+    const getContext = await resolvePhase2OpsAuthContext(demoAuthClient, demoRepoClient, getRequest);
+    expect(getContext.operatorOrganizationId).toBe('00000000-0000-0000-0000-0000000000d0');
+
+    const patchRequest = new Request(
+      'http://localhost/functions/v1/phase2-ops/organization-profile',
+      {
+        method: 'PATCH',
+        headers: new Headers({
+          Authorization: 'Bearer demo-token',
+          'X-Organization-Id': '00000000-0000-0000-0000-0000000000d0',
+        }),
+      }
+    );
+
+    await expect(
+      resolvePhase2OpsAuthContext(demoAuthClient, demoRepoClient, patchRequest)
+    ).rejects.toMatchObject({
+      code: 'demo_read_only',
+      status: 403,
+    });
+  });
 });

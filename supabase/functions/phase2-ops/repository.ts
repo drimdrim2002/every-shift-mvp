@@ -459,10 +459,22 @@ function isDuplicateConflict(error: Phase2OpsDbError | null): boolean {
   return /duplicate|already exists|unique constraint|23505/i.test(error.message);
 }
 
+function isDemoOperatorAuth(auth: Phase2OpsOperatorAuthContext): boolean {
+  return auth.operatorAppMetadata?.is_demo === true;
+}
+
 function assertBootstrapOrganizationAccess(
   auth: Phase2OpsOperatorAuthContext,
   organizationId: string
 ): void {
+  if (isDemoOperatorAuth(auth)) {
+    throw new ContractError(
+      'demo_read_only',
+      'Demo Read-Only: mutations are disabled in demo mode',
+      403
+    );
+  }
+
   if (!auth.operatorOrganizationId || auth.operatorOrganizationId !== organizationId) {
     throw new ContractError(
       'organization_access_denied',
@@ -486,10 +498,49 @@ function assertBootstrapOrganizationAccess(
   );
 }
 
+function assertOrganizationReadAccess(
+  auth: Phase2OpsOperatorAuthContext,
+  organizationId: string
+): void {
+  if (!auth.operatorOrganizationId || auth.operatorOrganizationId !== organizationId) {
+    throw new ContractError(
+      'organization_access_denied',
+      'Authenticated user is not authorized for the requested organization',
+      403
+    );
+  }
+
+  if (isDemoOperatorAuth(auth) && (auth.operatorRole === 'user' || auth.operatorRole === 'admin')) {
+    return;
+  }
+
+  if (auth.operatorGlobalRole === 'super') {
+    return;
+  }
+
+  if (auth.operatorRole === 'admin') {
+    return;
+  }
+
+  throw new ContractError(
+    'organization_access_denied',
+    'Authenticated user is not authorized for the requested organization',
+    403
+  );
+}
+
 function assertOrganizationAccess(
   auth: Phase2OpsOperatorAuthContext,
   organizationId: string
 ): void {
+  if (isDemoOperatorAuth(auth)) {
+    throw new ContractError(
+      'demo_read_only',
+      'Demo Read-Only: mutations are disabled in demo mode',
+      403
+    );
+  }
+
   if (!auth.operatorOrganizationId || auth.operatorOrganizationId !== organizationId) {
     throw new ContractError(
       'organization_access_denied',
@@ -1459,7 +1510,7 @@ export async function getOrganizationProfile(
   auth: Phase2OpsOperatorAuthContext,
   organizationId: string
 ): Promise<OrganizationProfileResponse> {
-  assertOrganizationAccess(auth, organizationId);
+  assertOrganizationReadAccess(auth, organizationId);
   const organization = await loadChecklistOrganization(client, organizationId);
 
   if (!organization) {
@@ -1511,7 +1562,7 @@ export async function getSites(
   auth: Phase2OpsOperatorAuthContext,
   organizationId: string
 ): Promise<SiteFoundationResponse> {
-  assertOrganizationAccess(auth, organizationId);
+  assertOrganizationReadAccess(auth, organizationId);
   const [settings, sites] = await Promise.all([
     loadOrganizationSettings(client, organizationId),
     loadOpsSites(client, organizationId),
@@ -1577,7 +1628,7 @@ export async function getShiftsConstraints(
   auth: Phase2OpsOperatorAuthContext,
   organizationId: string
 ): Promise<ShiftsConstraintsResponse> {
-  assertOrganizationAccess(auth, organizationId);
+  assertOrganizationReadAccess(auth, organizationId);
   const settings = await loadOrganizationSettings(client, organizationId);
 
   return {
@@ -1628,7 +1679,7 @@ export async function getOffRequestPolicySetup(
   auth: Phase2OpsOperatorAuthContext,
   organizationId: string
 ): Promise<OffRequestPolicySetupResponse> {
-  assertOrganizationAccess(auth, organizationId);
+  assertOrganizationReadAccess(auth, organizationId);
   return loadOffRequestPolicySetupRows(client, organizationId);
 }
 
@@ -2097,7 +2148,7 @@ export async function getChecklist(
   auth: Phase2OpsOperatorAuthContext,
   organizationId: string
 ): Promise<ChecklistResponse> {
-  assertOrganizationAccess(auth, organizationId);
+  assertOrganizationReadAccess(auth, organizationId);
   return buildChecklistResponse(await loadChecklistSnapshot(client, organizationId));
 }
 

@@ -1,6 +1,6 @@
 <!-- eslint-disable tailwindcss/enforces-shorthand -->
 <template>
-  <div class="grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-6">
+  <div class="grid h-full w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 sm:gap-6">
     <div class="flex min-w-0 items-center">
       <RouterLink
         data-test="main-logo-home-link"
@@ -15,7 +15,7 @@
 
     <nav
       aria-label="주요 메뉴"
-      class="flex h-full min-w-0 items-center justify-start gap-6 pl-6"
+      class="flex h-full min-w-0 items-center justify-start gap-6 pl-6 max-sm:gap-3 max-sm:pl-2"
       @keydown.escape="closeOpenNavigationItem"
     >
       <div
@@ -30,7 +30,7 @@
       >
         <button
           type="button"
-          class="relative inline-flex h-16 cursor-pointer items-center rounded-none border-0 bg-transparent p-0 text-base font-semibold text-slate-800 transition-colors hover:text-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2"
+          class="relative inline-flex h-16 cursor-pointer items-center whitespace-nowrap rounded-none border-0 bg-transparent p-0 text-base font-semibold text-slate-800 transition-colors hover:text-teal-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2 max-sm:h-14 max-sm:text-xs"
           :class="{
             'text-teal-800 after:absolute after:inset-x-0 after:bottom-1 after:h-0.5 after:rounded-full after:bg-teal-600 after:content-[\'\']': activeNavigationKey === item.key,
           }"
@@ -64,22 +64,22 @@
       </div>
     </nav>
 
-    <div class="flex min-w-0 shrink items-center justify-end gap-4">
+    <div class="flex min-w-0 shrink items-center justify-end gap-2 sm:gap-4">
       <OrganizationSwitcher v-if="canShowOrganizationSwitcher" />
       <span
         v-else-if="currentOrganizationName"
         data-test="current-organization-name"
-        class="min-w-0 max-w-[180px] truncate text-sm font-semibold text-slate-700"
+        class="hidden min-w-0 max-w-[180px] truncate text-sm font-semibold text-slate-700 md:inline"
       >
         {{ currentOrganizationName }}
       </span>
-      <span class="min-w-0 truncate text-sm text-gray-600">{{ accessLabel }}</span>
+      <span class="hidden min-w-0 truncate text-sm text-gray-600 lg:inline">{{ accessLabel }}</span>
       <n-button
         text
-        class="shrink-0"
+        class="shrink-0 text-xs sm:text-sm"
         @click="handleLogout"
       >
-        로그아웃
+        {{ rbacStore.isDemo ? '데모 종료' : '로그아웃' }}
       </n-button>
     </div>
   </div>
@@ -92,7 +92,7 @@ import { useRouter } from 'vue-router'
 import BrandLogo from '@/components/brand/BrandLogo.vue'
 import OrganizationSwitcher from '@/components/layout/OrganizationSwitcher.vue'
 import { useAppNavigation, type AppNavigationItem } from '@/components/layout/useAppNavigation'
-import { getAppHomeRoutePath, LOGIN_ROUTE_PATH } from '@/constants/routes'
+import { getAppHomeRoutePath, LOGIN_ROUTE_PATH, PUBLIC_ROOT_ROUTE_PATH } from '@/constants/routes'
 import { useAuthStore } from '@/stores/auth'
 import { useRbacStore } from '@/stores/rbac'
 import { showError, showSuccess } from '@/utils/message'
@@ -124,6 +124,10 @@ const currentOrganizationName = computed(() => {
 })
 
 const accessLabel = computed(() => {
+  if (rbacStore.isDemo) {
+    return '샘플 체험'
+  }
+
   switch (rbacStore.accessState) {
     case 'super_active':
       return '슈퍼 관리자'
@@ -142,7 +146,13 @@ const accessLabel = computed(() => {
 
 async function handleLogout() {
   try {
+    const wasDemo = Boolean(rbacStore.isDemo)
     await authStore.logout()
+    if (wasDemo) {
+      await router.push(PUBLIC_ROOT_ROUTE_PATH)
+      return
+    }
+
     showSuccess('로그아웃되었습니다')
     await router.push(LOGIN_ROUTE_PATH)
   } catch (error: unknown) {

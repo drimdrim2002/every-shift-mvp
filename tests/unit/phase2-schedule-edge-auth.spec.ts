@@ -169,4 +169,48 @@ describe('phase2 schedule edge auth', () => {
       organizationId: '00000000-0000-0000-0000-000000000009',
     });
   });
+
+  it('allows GET compare/review requests for demo sessions and blocks POST/PATCH mutations with 403 demo_read_only', async () => {
+    const demoAuthClient = createAuthClient({
+      app_metadata: { is_demo: true },
+    });
+    const demoRepoClient = createRepositoryClient({
+      profile: {
+        global_role: 'user',
+        account_status: 'active',
+      },
+      membership: {
+        organization_id: '00000000-0000-0000-0000-0000000000d0',
+        role: 'user',
+        status: 'approved',
+      },
+    });
+
+    const getRequest = new Request(
+      'https://example.com/functions/v1/phase2-schedule/schedules/sch_de0020260501/compare',
+      {
+        method: 'GET',
+        headers: new Headers({
+          Authorization: 'Bearer demo-token',
+          'X-Organization-Id': '00000000-0000-0000-0000-0000000000d0',
+        }),
+      }
+    );
+
+    await expect(resolveAuthContext(demoAuthClient, demoRepoClient, getRequest)).resolves.toEqual({
+      userId: '11111111-1111-4111-8111-111111111111',
+      organizationId: '00000000-0000-0000-0000-0000000000d0',
+    });
+
+    await expect(
+      resolveAuthContext(
+        demoAuthClient,
+        demoRepoClient,
+        createRequest('00000000-0000-0000-0000-0000000000d0')
+      )
+    ).rejects.toMatchObject({
+      code: 'demo_read_only',
+      status: 403,
+    });
+  });
 });

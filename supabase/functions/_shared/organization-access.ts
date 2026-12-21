@@ -64,6 +64,7 @@ export interface OrganizationAccessContext {
   organizationId: string;
   organizationRole: OrganizationAccessRole | null;
   isSuper: boolean;
+  isDemo: boolean;
   appMetadata: Record<string, unknown> | null;
   userMetadata: Record<string, unknown> | null;
 }
@@ -253,7 +254,11 @@ export async function resolveOrganizationAccessContext(
     );
   }
 
-  if (globalRole === 'super') {
+  const appMetadata = asMetadataRecord(user.app_metadata);
+  const userMetadata = asMetadataRecord(user.user_metadata);
+  const isDemo = appMetadata?.is_demo === true;
+
+  if (!isDemo && globalRole === 'super') {
     return {
       userId: user.id,
       globalRole,
@@ -261,8 +266,9 @@ export async function resolveOrganizationAccessContext(
       organizationId,
       organizationRole: null,
       isSuper: true,
-      appMetadata: asMetadataRecord(user.app_metadata),
-      userMetadata: asMetadataRecord(user.user_metadata),
+      isDemo: false,
+      appMetadata,
+      userMetadata,
     };
   }
 
@@ -284,7 +290,8 @@ export async function resolveOrganizationAccessContext(
     organizationId,
     organizationRole,
     isSuper: false,
-    appMetadata: asMetadataRecord(user.app_metadata),
-    userMetadata: asMetadataRecord(user.user_metadata),
+    isDemo,
+    appMetadata,
+    userMetadata,
   };
 }

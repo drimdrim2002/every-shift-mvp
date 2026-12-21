@@ -137,12 +137,14 @@ import type {
 } from '@/types/ops';
 import { buildScheduleEntryQuery } from '@/utils/scheduleEntryMode';
 import { showError, showInfo, showSuccess } from '@/utils/message';
+import { useDemoGuard } from '@/composables/useDemoGuard';
 
 const DEFAULT_ORGANIZATION_TYPE = 'hospital';
 
 const route = useRoute();
 const router = useRouter();
 const organizationStore = useOrganizationStore();
+const { guardDemoWrite } = useDemoGuard();
 
 const loading = ref(true);
 const hasLoaded = ref(false);
@@ -320,6 +322,9 @@ async function scrollToRouteHashTarget(): Promise<void> {
 }
 
 async function handleSaveOrganizationProfile(value: OrganizationProfileRequest) {
+  if (guardDemoWrite('병원 정보 저장')) {
+    return;
+  }
   organizationSaveFailed.value = false;
   organizationSaving.value = true;
 
@@ -338,6 +343,9 @@ async function handleSaveOrganizationProfile(value: OrganizationProfileRequest) 
 }
 
 async function handleSaveSites(value: SiteRequest) {
+  if (guardDemoWrite('기준 장소 저장')) {
+    return;
+  }
   siteSaveFailed.value = false;
   siteSaving.value = true;
 

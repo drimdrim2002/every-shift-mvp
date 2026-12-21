@@ -66,6 +66,7 @@ export interface BuildAccessAbilitiesInput {
   accessState: AccessState
   selectedOrganizationId: string | null
   effectiveMembership: EffectiveMembership | null
+  isDemo?: boolean
 }
 
 export interface OrganizationOption {

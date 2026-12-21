@@ -709,6 +709,7 @@ import {
 } from '@/utils/workPerformanceFairness'
 import WorkPerformanceMonthRangePicker from '@/components/schedule/WorkPerformanceMonthRangePicker.vue'
 import { useOrganizationStore } from '@/stores/organization'
+import { useDemoGuard } from '@/composables/useDemoGuard'
 import { getScheduleResultsRoutePath, getScheduleStepRoutePath } from '@/constants/routes'
 import type {
   WorkPerformanceFairnessResult,
@@ -729,6 +730,7 @@ type MonthRangeValue = [string, string]
 
 const router = useRouter()
 const orgStore = useOrganizationStore()
+const { isDemo } = useDemoGuard()
 
 const currentDate = new Date()
 const metricKeys: WorkPerformanceMetricKey[] = ['night', 'holidayWork', 'offRequestAccepted']
@@ -982,9 +984,13 @@ async function initializeDefaultPeriod() {
     }
 
     draftMonthRange.value = [
-      formatYearMonth(latestFinalizedMonth.year, 1),
+      formatYearMonth(latestFinalizedMonth.year, isDemo.value && latestFinalizedMonth.month >= 3 ? 3 : 1),
       formatYearMonth(latestFinalizedMonth.year, latestFinalizedMonth.month),
     ]
+
+    if (isDemo.value) {
+      await loadPerformance()
+    }
   } catch (error) {
     console.warn('최근 확정 근무표 조회 실패:', error)
   }

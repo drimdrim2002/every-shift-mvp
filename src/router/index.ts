@@ -11,12 +11,15 @@ import {
   LEGACY_SCHEDULE_STEP5_ROUTE_PREFIX,
   LOGIN_ROUTE_PATH,
   OAUTH_CALLBACK_ROUTE_PATH,
+  PUBLIC_DEMO_ROUTE_PATH,
   PUBLIC_FAQ_ROUTE_PATH,
   PUBLIC_ROOT_ROUTE_PATH,
   SIGNUP_ROUTE_PATH,
   SOCIAL_SIGNUP_COMPLETE_ROUTE_PATH,
   getLegacyRedirectTarget,
   getScheduleStep5RoutePath,
+  isAuthPagePath,
+  isPublicRootRoutePath,
   isScheduleRoutePath,
 } from '@/constants/routes';
 
@@ -95,6 +98,12 @@ const baseRoutes: RouteRecordRaw[] = [
     name: 'PublicFaq',
     component: () => import('@/views/PublicFaqView.vue'),
     meta: { requiresAuth: false, title: 'EveryShift | FAQ', manageTitle: false },
+  },
+  {
+    path: PUBLIC_DEMO_ROUTE_PATH,
+    name: 'PublicDemo',
+    component: () => import('@/views/DemoEntryView.vue'),
+    meta: { requiresAuth: false, title: '샘플 병동 체험' },
   },
   {
     path: APP_HOME_ROUTE_PATH,
@@ -238,6 +247,11 @@ const baseRoutes: RouteRecordRaw[] = [
       replace: true,
     }),
   },
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'NotFoundRedirect',
+    redirect: PUBLIC_ROOT_ROUTE_PATH,
+  },
 ];
 
 export function createAppRoutes(isDev = import.meta.env.DEV): RouteRecordRaw[] {
@@ -261,6 +275,10 @@ router.beforeEach(async (to, from, next) => {
     await authStore.checkSession();
   }
 
+  if (authStore.isDemo && (isAuthPagePath(to.path) || isPublicRootRoutePath(to.path))) {
+    await authStore.clearDemoSession();
+  }
+
   const requiresAuth = to.matched.some((record) => record.meta.requiresAuth);
 
   if (requiresAuth && !authStore.user) {
@@ -277,6 +295,7 @@ router.beforeEach(async (to, from, next) => {
     isAuthenticated: Boolean(authStore.user),
     accessState: rbacStore.accessState,
     abilities: rbacStore.abilities,
+    isDemo: authStore.isDemo,
   });
 
   if (authRedirect) {

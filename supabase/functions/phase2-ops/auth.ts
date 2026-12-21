@@ -42,10 +42,42 @@ function mapPhase2OpsAuthContext(access: Awaited<ReturnType<typeof resolveOrgani
   };
 }
 
+function assertDemoReadOnlyOrOrgAdmin(
+  access: Awaited<ReturnType<typeof resolveOrganizationAccessContext>>,
+  request: Request,
+  message: string
+): void {
+  if (access.isDemo) {
+    if (request.method.toUpperCase() === 'GET') {
+      return;
+    }
+
+    throw new ContractError(
+      'demo_read_only',
+      'Demo Read-Only: mutations are disabled in demo mode',
+      403
+    );
+  }
+
+  if (access.isSuper || access.organizationRole === 'admin') {
+    return;
+  }
+
+  throw new ContractError('organization_access_denied', message, 403);
+}
+
 function assertOrgAdminOrSuper(
   access: Awaited<ReturnType<typeof resolveOrganizationAccessContext>>,
   message: string
 ): void {
+  if (access.isDemo) {
+    throw new ContractError(
+      'demo_read_only',
+      'Demo Read-Only: mutations are disabled in demo mode',
+      403
+    );
+  }
+
   if (access.isSuper || access.organizationRole === 'admin') {
     return;
   }
@@ -60,7 +92,7 @@ export async function resolvePhase2OpsAuthContext(
 ): Promise<Phase2OpsOperatorAuthContext> {
   try {
     const access = await resolveOrganizationAccessContext(authClient, repositoryClient, request);
-    assertOrgAdminOrSuper(access, 'Authenticated user is not authorized for phase2 ops');
+    assertDemoReadOnlyOrOrgAdmin(access, request, 'Authenticated user is not authorized for phase2 ops');
     return mapPhase2OpsAuthContext(access);
   } catch (error: unknown) {
     toContractError(error);

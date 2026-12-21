@@ -243,6 +243,7 @@ import { updateSites } from '@/api/ops';
 import { loadCanonicalSiteRequirements, replaceCanonicalSiteRequirements } from '@/api/employee';
 import { getSchedulingShifts } from '@/api/shift';
 import { showError, showInfo, showSuccess } from '@/utils/message';
+import { useDemoGuard } from '@/composables/useDemoGuard';
 import { buildScheduleEntryQuery, isSetupEntryMode } from '@/utils/scheduleEntryMode';
 import { getAppHomeRoutePath, getScheduleStepRoutePath } from '@/constants/routes';
 import type { SiteRequirementRow } from '@/types/excel';
@@ -253,6 +254,7 @@ const router = useRouter();
 const route = useRoute();
 const scheduleStore = useScheduleStore();
 const orgStore = useOrganizationStore();
+const { isDemo, guardDemoWrite } = useDemoGuard();
 
 const dayNames = DAY_NAMES;
 const dayOrder = [1, 2, 3, 4, 5, 6, 0]; // 월~일 순서
@@ -571,6 +573,9 @@ function handleSiteDirtyChange(isDirty: boolean) {
 }
 
 async function handleSaveSites(value: SiteRequest) {
+  if (guardDemoWrite('기준 장소 저장')) {
+    return;
+  }
   const organizationId = resolvedOrganizationId.value;
 
   if (!organizationId) {
@@ -671,6 +676,9 @@ async function saveRequirements(): Promise<boolean> {
  * 저장 버튼 핸들러
  */
 async function handleSave() {
+  if (guardDemoWrite('요일별 인력 기준 저장')) {
+    return;
+  }
   if (!hasChanges.value) {
     showInfo('변경된 데이터가 없습니다');
     return;
@@ -680,6 +688,18 @@ async function handleSave() {
 }
 
 async function handleNext() {
+  if (isDemo.value) {
+    if (siteDirty.value || hasChanges.value) {
+      guardDemoWrite('근무 기준 저장');
+      return;
+    }
+    if (isSetupEntry.value) {
+      navigateToStep3();
+      return;
+    }
+    guardDemoWrite('새 근무표 생성');
+    return;
+  }
   if (isSetupEntry.value) {
     if (siteDirty.value) {
       showInfo('변경된 기준 장소가 있습니다. 저장 후 이동하세요.');

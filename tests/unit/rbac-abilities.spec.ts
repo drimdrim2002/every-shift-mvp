@@ -55,4 +55,27 @@ describe('buildAccessAbilities', () => {
       canManageSchedules: false,
     })
   })
+
+  it('grants read-navigation workspace abilities for approved demo viewer memberships without switcher or approval queue', () => {
+    expect(
+      buildAccessAbilities({
+        accessState: 'user_active',
+        selectedOrganizationId: '00000000-0000-0000-0000-0000000000d0',
+        isDemo: true,
+        effectiveMembership: {
+          organizationId: '00000000-0000-0000-0000-0000000000d0',
+          role: 'user',
+          status: 'approved',
+          selectionSource: 'current_organization',
+        },
+      }),
+    ).toEqual({
+      canViewApprovalQueue: false,
+      canSwitchOrganization: false,
+      canViewRestrictedUserHome: false,
+      canManageOrganizationSetup: true,
+      canManageEmployees: true,
+      canManageSchedules: true,
+    })
+  })
 })

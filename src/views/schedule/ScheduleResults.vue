@@ -130,6 +130,7 @@ import AppContainer from '@/components/layout/AppContainer.vue';
 import { getScheduleList } from '@/api/schedule';
 import { useOrganizationStore } from '@/stores/organization';
 import { useScheduleStore } from '@/stores/schedule';
+import { useDemoGuard } from '@/composables/useDemoGuard';
 import { buildCanonicalStep5RouteLocation, getScheduleStepRoutePath } from '@/constants/routes';
 import {
   getScheduleMonthDisplayState,
@@ -162,6 +163,7 @@ interface MonthTile {
 const router = useRouter();
 const orgStore = useOrganizationStore();
 const scheduleStore = useScheduleStore();
+const { guardDemoWrite } = useDemoGuard();
 
 const loading = ref(false);
 const loadError = ref<string | null>(null);
@@ -284,6 +286,9 @@ function openSchedule(month: MonthTile) {
 }
 
 function goToCreateSchedule() {
+  if (guardDemoWrite('새 근무표 생성')) {
+    return;
+  }
   void router.push(getScheduleStepRoutePath(1));
 }
 

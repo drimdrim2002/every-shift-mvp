@@ -893,6 +893,30 @@ function getFilteredShifts(availableShifts: string[], isLastMonth: boolean): str
   padding: 0.375rem;
 }
 
+@media (max-width: 767px) {
+  .schedule-grid-wrapper {
+    --employee-col-width: 96px;
+  }
+
+  .schedule-grid--compact {
+    --day-col-width: 46px;
+  }
+
+  .employee-cell {
+    padding: 0.375rem 0.5rem;
+  }
+
+  /* 모바일 뷰포트(375~430px)에서 우측 요약 4열이 좌측 고정열과 겹쳐 날짜 칸을 가리지 않도록 sticky 해제 */
+  .sticky-right,
+  .sticky-right-group,
+  .schedule-grid thead th.sticky-right,
+  .schedule-grid thead th.sticky-right-group,
+  .stat-row td.sticky-right {
+    position: static;
+    right: auto;
+  }
+}
+
 /* Shift selector 셀 스타일 */
 .shift-cell {
   padding: 0.5rem;

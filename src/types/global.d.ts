@@ -8,6 +8,9 @@ import type {
 declare global {
   interface ImportMetaEnv {
     readonly VITE_PUBLIC_INQUIRY_FORM_URL?: string;
+    readonly VITE_DEMO_CTA_URL?: string;
+    readonly VITE_SUPABASE_URL?: string;
+    readonly VITE_SUPABASE_ANON_KEY?: string;
   }
 
   interface Window {

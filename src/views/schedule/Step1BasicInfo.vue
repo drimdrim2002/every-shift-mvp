@@ -203,6 +203,7 @@ import { createShift, updateShift, deleteShift } from '@/api/shift';
 import { buildScheduleEntryQuery } from '@/utils/scheduleEntryMode';
 import { isSetupEntryMode } from '@/utils/scheduleEntryMode';
 import { getAppHomeRoutePath, getScheduleStepRoutePath } from '@/constants/routes';
+import { useDemoGuard } from '@/composables/useDemoGuard';
 import type { OrganizationProfileRequest } from '@/types/ops';
 import type { Shift } from '@/types/shift';
 
@@ -210,6 +211,7 @@ const router = useRouter();
 const route = useRoute();
 const scheduleStore = useScheduleStore();
 const orgStore = useOrganizationStore();
+const { isDemo, guardDemoWrite } = useDemoGuard();
 const DEFAULT_ORGANIZATION_TYPE = 'hospital';
 
 // 시프트 목록 (로컬 상태)
@@ -468,23 +470,35 @@ async function confirmSetupOrganizationProfile(options: { silent?: boolean } = {
 }
 
 async function handleSaveOrganizationProfile() {
+  if (guardDemoWrite('병원 정보 저장')) {
+    return;
+  }
   await confirmSetupOrganizationProfile();
 }
 
 // 시프트 추가 핸들러
 function handleAddShift() {
+  if (guardDemoWrite('시프트 추가')) {
+    return;
+  }
   editingShift.value = null;
   showShiftModal.value = true;
 }
 
 // 시프트 수정 핸들러
 function handleEditShift(shift: Shift) {
+  if (guardDemoWrite('시프트 수정')) {
+    return;
+  }
   editingShift.value = shift;
   showShiftModal.value = true;
 }
 
 // 시프트 삭제 핸들러
 async function handleDeleteShift(shiftId: string) {
+  if (guardDemoWrite('시프트 삭제')) {
+    return;
+  }
   try {
     // DB에서 삭제
     await deleteShift(shiftId);
@@ -581,6 +595,18 @@ async function handleNext() {
   }
 
   if (isSetupEntry.value) {
+    if (isDemo.value) {
+      if (hasOrganizationProfileChanges.value) {
+        guardDemoWrite('병원 정보 저장');
+        return;
+      }
+      await router.push({
+        path: getScheduleStepRoutePath(2),
+        query: buildScheduleEntryQuery('setup'),
+      });
+      return;
+    }
+
     const confirmed = await confirmSetupOrganizationProfile({ silent: true });
     if (!confirmed) return;
 

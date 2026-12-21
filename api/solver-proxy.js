@@ -230,7 +230,152 @@ function sendJson(res, statusCode, payload) {
   res.send(JSON.stringify(payload));
 }
 
+function isDemoAuthRoute(requestUrl = '', pathParam = '') {
+  const normalizedPathParam = normalizePathParam(pathParam).replace(/^\/+|\/+$/g, '');
+  if (normalizedPathParam === 'auth/demo') {
+    return true;
+  }
+
+  const pathname = String(requestUrl || '').split('?')[0].replace(/\/+$/, '');
+  return pathname === '/api/auth/demo' || pathname === 'auth/demo';
+}
+
+async function forwardDemoAuthRequest(req, res) {
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.send('');
+    return;
+  }
+
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { code: 'method_not_allowed', message: 'Only POST is supported' });
+    return;
+  }
+
+  let supabaseConfig;
+  try {
+    supabaseConfig = getSupabaseAuthConfig();
+  } catch (error) {
+    console.error('[solver-proxy] Missing Supabase config for demo auth:', error);
+    sendJson(res, 500, { code: 'internal_error', message: 'Demo auth configuration is missing' });
+    return;
+  }
+
+  const forwardHeaders = {
+    apikey: supabaseConfig.anonKey,
+    'content-type': 'application/json',
+  };
+  const forwardedFor = req.headers?.['x-forwarded-for'];
+  if (typeof forwardedFor === 'string' && forwardedFor.trim()) {
+    forwardHeaders['x-forwarded-for'] = forwardedFor;
+  }
+
+  try {
+    const response = await fetch(
+      `${supabaseConfig.supabaseUrl.replace(/\/$/, '')}/functions/v1/demo-auth`,
+      {
+        method: 'POST',
+        headers: forwardHeaders,
+      },
+    );
+    const bodyText = await response.text();
+    res.statusCode = response.status;
+    res.setHeader('content-type', 'application/json');
+    res.setHeader('cache-control', 'no-store');
+    res.send(bodyText);
+  } catch (error) {
+    console.error('[solver-proxy] Demo auth upstream call failed:', error);
+    sendJson(res, 502, { code: 'demo_auth_upstream_failed', message: 'Failed to issue demo session' });
+  }
+}
+
+function isKeepaliveRoute(requestUrl = '', pathParam = '') {
+  const normalizedPathParam = normalizePathParam(pathParam).replace(/^\/+|\/+$/g, '');
+  if (normalizedPathParam === 'keepalive') {
+    return true;
+  }
+
+  const pathname = String(requestUrl || '').split('?')[0].replace(/\/+$/, '');
+  return pathname === '/api/keepalive' || pathname === 'keepalive';
+}
+
+async function handleKeepaliveRequest(req, res) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    sendJson(res, 405, { code: 'method_not_allowed', message: 'Only GET is supported' });
+    return;
+  }
+
+  const expectedSecret = (process.env.CRON_SECRET || '').trim();
+  if (expectedSecret) {
+    const providedToken = extractBearerToken(req.headers?.authorization);
+    if (providedToken !== expectedSecret) {
+      sendJson(res, 401, { code: 'unauthorized', message: 'Invalid cron authorization' });
+      return;
+    }
+  }
+
+  let supabaseConfig;
+  try {
+    supabaseConfig = getSupabaseAuthConfig();
+  } catch (error) {
+    console.error('[solver-proxy] Missing Supabase config for keepalive:', error);
+    sendJson(res, 500, { ok: false, code: 'internal_error', message: 'Supabase keepalive configuration is missing' });
+    return;
+  }
+
+  res.setHeader('cache-control', 'no-store');
+  const keepaliveUrl = `${supabaseConfig.supabaseUrl.replace(/\/$/, '')}/rest/v1/organizations?select=id&limit=1`;
+
+  try {
+    const response = await fetch(keepaliveUrl, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseConfig.anonKey,
+        Authorization: `Bearer ${supabaseConfig.anonKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      console.error('[solver-proxy] Supabase keepalive returned non-OK status:', response.status);
+      sendJson(res, 502, {
+        ok: false,
+        code: 'supabase_keepalive_failed',
+        upstreamStatus: response.status,
+      });
+      return;
+    }
+
+    if (req.method === 'HEAD') {
+      res.statusCode = 200;
+      res.send('');
+      return;
+    }
+
+    sendJson(res, 200, {
+      ok: true,
+      checkedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('[solver-proxy] Supabase keepalive request failed:', error);
+    sendJson(res, 502, {
+      ok: false,
+      code: 'supabase_keepalive_failed',
+      message: 'Failed to reach Supabase',
+    });
+  }
+}
+
 export default async function proxySolverApi(req, res) {
+  if (isKeepaliveRoute(req.url || '', req.query?.path)) {
+    await handleKeepaliveRequest(req, res);
+    return;
+  }
+
+  if (isDemoAuthRoute(req.url || '', req.query?.path)) {
+    await forwardDemoAuthRequest(req, res);
+    return;
+  }
+
   const accessToken = extractBearerToken(req.headers?.authorization);
   if (!accessToken) {
     sendJson(res, 401, { code: 'unauthorized', message: 'Authorization required' });
@@ -248,6 +393,14 @@ export default async function proxySolverApi(req, res) {
 
   if (!user) {
     sendJson(res, 401, { code: 'unauthorized', message: 'Invalid authorization token' });
+    return;
+  }
+
+  if (user.app_metadata?.is_demo === true) {
+    sendJson(res, 403, {
+      code: 'demo_read_only',
+      message: 'Demo Read-Only: solver execution is disabled in demo mode',
+    });
     return;
   }
 
