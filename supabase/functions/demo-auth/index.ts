@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
   DEFAULT_DEMO_ORGANIZATION_ID,
+  DEFAULT_DEMO_ORGANIZATION_NAME,
   DEFAULT_DEMO_SCHEDULE_KEY,
   DEFAULT_DEMO_USER_EMAIL,
   DemoAuthServiceError,
@@ -12,7 +13,7 @@ import {
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
 };
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -54,6 +55,14 @@ function isRateLimited(clientKey: string): boolean {
   return false;
 }
 
+let cachedClients:
+  | {
+      cacheKey: string;
+      serviceClient: DemoAuthServiceClient;
+      anonClient: DemoAuthAnonClient;
+    }
+  | null = null;
+
 function createClients(): {
   serviceClient: DemoAuthServiceClient;
   anonClient: DemoAuthAnonClient;
@@ -72,6 +81,14 @@ function createClients(): {
     );
   }
 
+  const cacheKey = `${supabaseUrl}|${serviceRoleKey}|${anonKey}`;
+  if (cachedClients && cachedClients.cacheKey === cacheKey) {
+    return {
+      serviceClient: cachedClients.serviceClient,
+      anonClient: cachedClients.anonClient,
+    };
+  }
+
   const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,
@@ -86,6 +103,7 @@ function createClients(): {
     },
   }) as unknown as DemoAuthAnonClient;
 
+  cachedClients = { cacheKey, serviceClient, anonClient };
   return { serviceClient, anonClient };
 }
 
@@ -94,6 +112,23 @@ export async function handleDemoAuthRequest(request: Request): Promise<Response>
     return new Response(null, {
       status: 204,
       headers: CORS_HEADERS,
+    });
+  }
+
+  if (request.method === 'HEAD') {
+    return new Response(null, {
+      status: 200,
+      headers: {
+        ...CORS_HEADERS,
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
+  if (request.method === 'GET') {
+    return jsonResponse(200, {
+      ok: true,
+      warm: true,
     });
   }
 
@@ -123,6 +158,8 @@ export async function handleDemoAuthRequest(request: Request): Promise<Response>
     const sessionPayload = await issueDemoSession(serviceClient, anonClient, {
       demoEmail: Deno.env.get('DEMO_USER_EMAIL') ?? DEFAULT_DEMO_USER_EMAIL,
       demoOrganizationId: Deno.env.get('DEMO_ORGANIZATION_ID') ?? DEFAULT_DEMO_ORGANIZATION_ID,
+      demoOrganizationName:
+        Deno.env.get('DEMO_ORGANIZATION_NAME') ?? DEFAULT_DEMO_ORGANIZATION_NAME,
       defaultScheduleKey: Deno.env.get('DEMO_DEFAULT_SCHEDULE_KEY') ?? DEFAULT_DEMO_SCHEDULE_KEY,
     });
 

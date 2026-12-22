@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import proxySolverApi from '../../api/solver-proxy.js'
 import {
   DEFAULT_DEMO_ORGANIZATION_ID,
+  DEFAULT_DEMO_ORGANIZATION_NAME,
   DEFAULT_DEMO_SCHEDULE_KEY,
   issueDemoSession,
   resetProvisionedDemoCache,
@@ -17,6 +18,7 @@ import {
   type DemoAuthServiceClient,
 } from '@/../supabase/functions/demo-auth/service.ts'
 import { requestDemoSession } from '@/api/demoAuth'
+import DemoHeadNurseChecklist from '@/components/demo/DemoHeadNurseChecklist.vue'
 import DemoReadOnlyModal from '@/components/demo/DemoReadOnlyModal.vue'
 import DemoTopBanner from '@/components/demo/DemoTopBanner.vue'
 import { useDemoGuard } from '@/composables/useDemoGuard'
@@ -32,6 +34,16 @@ import { resolveAuthNavigationTarget } from '@/router/guards'
 import { createAppRoutes } from '@/router/index'
 import { useDemoModalStore } from '@/stores/demoModal'
 import { useRbacStore } from '@/stores/rbac'
+import {
+  buildDemoPreceptorPairProofs,
+  buildDemoUnfulfilledOffItems,
+  findEmployeeCalendarPage,
+} from '@/utils/demoOnboarding'
+import {
+  prewarmDemoEdgeFunctions,
+  resetDemoPrefetchStateForTests,
+} from '@/utils/demoPrefetch'
+import type { Employee } from '@/types/employee'
 import DemoEntryView from '@/views/DemoEntryView.vue'
 import PublicLandingView from '@/views/PublicLandingView.vue'
 
@@ -85,6 +97,7 @@ describe('public no-login sample ward demo', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetProvisionedDemoCache()
+    resetDemoPrefetchStateForTests()
     setActivePinia(createPinia())
   })
 
@@ -186,9 +199,18 @@ describe('public no-login sample ward demo', () => {
       refreshToken: 'demo-refresh-jwt',
       expiresIn: 3600,
       organizationId: DEFAULT_DEMO_ORGANIZATION_ID,
+      organizationName: DEFAULT_DEMO_ORGANIZATION_NAME,
       defaultScheduleKey: DEFAULT_DEMO_SCHEDULE_KEY,
     })
     expect(updateMembershipEq).toHaveBeenCalledWith('id', 'm-1')
+
+    // Second warm call skips DB provisioning queries via in-memory cache
+    const fromCallCountAfterFirst = (serviceClient.from as ReturnType<typeof vi.fn>).mock.calls.length
+    const warmSession = await issueDemoSession(serviceClient, anonClient)
+    expect(warmSession.accessToken).toBe('demo-access-jwt')
+    expect((serviceClient.from as ReturnType<typeof vi.fn>).mock.calls.length).toBe(
+      fromCallCountAfterFirst,
+    )
   })
 
   it('forwards POST /api/auth/demo and blocks solver execution for demo tokens in solver-proxy', async () => {
@@ -261,11 +283,14 @@ describe('public no-login sample ward demo', () => {
       const fetchMock = vi
         .fn()
         .mockResolvedValueOnce(new Response('[]', { status: 200 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, warm: true }), { status: 200 }))
         .mockResolvedValueOnce(new Response('[]', { status: 200 }))
+        .mockResolvedValueOnce(new Response('warm error', { status: 503 }))
         .mockResolvedValueOnce(new Response('service unavailable', { status: 503 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, warm: true }), { status: 200 }))
       vi.stubGlobal('fetch', fetchMock)
 
-      // 1. Happy path GET
+      // 1. Happy path GET (DB keepalive + best-effort demo-auth warm)
       const okRes = createMockRes()
       await proxySolverApi(
         {
@@ -277,7 +302,7 @@ describe('public no-login sample ward demo', () => {
         okRes,
       )
       expect(okRes.statusCode).toBe(200)
-      expect(JSON.parse(String(okRes.body))).toMatchObject({ ok: true })
+      expect(JSON.parse(String(okRes.body))).toMatchObject({ ok: true, demoAuthWarmed: true })
       expect(fetchMock).toHaveBeenNthCalledWith(
         1,
         'https://example.supabase.co/rest/v1/organizations?select=id&limit=1',
@@ -286,6 +311,16 @@ describe('public no-login sample ward demo', () => {
           headers: {
             apikey: 'anon-key',
             Authorization: 'Bearer anon-key',
+          },
+        },
+      )
+      expect(fetchMock).toHaveBeenNthCalledWith(
+        2,
+        'https://example.supabase.co/functions/v1/demo-auth',
+        {
+          method: 'GET',
+          headers: {
+            apikey: 'anon-key',
           },
         },
       )
@@ -328,7 +363,7 @@ describe('public no-login sample ward demo', () => {
         authRes,
       )
       expect(authRes.statusCode).toBe(200)
-      expect(JSON.parse(String(authRes.body))).toMatchObject({ ok: true })
+      expect(JSON.parse(String(authRes.body))).toMatchObject({ ok: true, demoAuthWarmed: false })
 
       // 4. Upstream 503 -> 502
       delete process.env.CRON_SECRET
@@ -389,6 +424,66 @@ describe('public no-login sample ward demo', () => {
       }),
     )
     expect(result.defaultScheduleKey).toBe(DEFAULT_DEMO_SCHEDULE_KEY)
+    expect(result.organizationName).toBe(DEFAULT_DEMO_ORGANIZATION_NAME)
+  })
+
+  it('hydrates demo RBAC context without extra DB calls and prewarms Edge Functions safely', async () => {
+    const rbacStore = useRbacStore()
+    rbacStore.hydrateDemoAccessContext(
+      {
+        id: 'demo-user-1',
+        app_metadata: {
+          is_demo: true,
+          demo_organization_id: DEFAULT_DEMO_ORGANIZATION_ID,
+        },
+        user_metadata: {},
+        aud: 'authenticated',
+        created_at: '',
+      },
+      DEFAULT_DEMO_ORGANIZATION_ID,
+      DEFAULT_DEMO_ORGANIZATION_NAME,
+    )
+
+    expect(rbacStore.isDemo).toBe(true)
+    expect(rbacStore.accessState).toBe('user_active')
+    expect(rbacStore.selectedOrganizationId).toBe(DEFAULT_DEMO_ORGANIZATION_ID)
+    expect(rbacStore.abilities.canManageSchedules).toBe(true)
+    expect(rbacStore.organizationOptions).toEqual([
+      {
+        id: DEFAULT_DEMO_ORGANIZATION_ID,
+        name: DEFAULT_DEMO_ORGANIZATION_NAME,
+        membershipRole: 'user',
+      },
+    ])
+
+    const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 200 }))
+    prewarmDemoEdgeFunctions({
+      includePhase2Schedule: false,
+      env: {
+        VITE_SUPABASE_URL: 'https://demo.supabase.co/',
+        VITE_SUPABASE_ANON_KEY: 'anon-123',
+      },
+      fetcher,
+    })
+    prewarmDemoEdgeFunctions({
+      includePhase2Schedule: true,
+      env: {
+        VITE_SUPABASE_URL: 'https://demo.supabase.co/',
+        VITE_SUPABASE_ANON_KEY: 'anon-123',
+      },
+      fetcher,
+    })
+
+    expect(fetcher).toHaveBeenNthCalledWith(
+      1,
+      'https://demo.supabase.co/functions/v1/demo-auth',
+      expect.objectContaining({ method: 'GET' }),
+    )
+    expect(fetcher).toHaveBeenNthCalledWith(
+      2,
+      `https://demo.supabase.co/functions/v1/phase2-schedule/schedules/${DEFAULT_DEMO_SCHEDULE_KEY}/compare`,
+      expect.objectContaining({ method: 'OPTIONS' }),
+    )
   })
 
   it('registers /demo and catch-all routes and lets demo sessions visit /login, /signup, and / without bounce', () => {
@@ -443,14 +538,27 @@ describe('public no-login sample ward demo', () => {
     wrapper.unmount()
   })
 
-  it('auto-enters the sample ward schedule on /demo mount and shows retry UI on error', async () => {
-    startDemoSessionMock.mockResolvedValueOnce({
+  it('auto-enters the sample ward schedule on /demo mount, shows Before summary, and shows retry UI on error', async () => {
+    let resolveStart: ((value: unknown) => void) | null = null
+    startDemoSessionMock.mockImplementationOnce(
+      () =>
+        new Promise((resolvePromise) => {
+          resolveStart = resolvePromise
+        }),
+    )
+
+    const wrapper = mount(DemoEntryView)
+    expect(wrapper.get('[data-test="demo-entry-ward-summary"]').text()).toContain('간호사 19명')
+    expect(wrapper.get('[data-test="demo-entry-ward-summary"]').text()).toContain('프리셉터 4쌍')
+    expect(wrapper.get('[data-test="demo-entry-ward-summary"]').text()).toContain('오프 요청 50건')
+    expect(wrapper.get('[data-test="demo-entry-ward-summary"]').text()).toContain('복지부 가이드라인')
+    expect(wrapper.get('[data-test="demo-entry-progress"]').text()).toContain('샘플 세션 준비')
+
+    resolveStart?.({
       success: true,
       organizationId: DEFAULT_DEMO_ORGANIZATION_ID,
       defaultScheduleKey: DEFAULT_DEMO_SCHEDULE_KEY,
     })
-
-    const wrapper = mount(DemoEntryView)
     await flushPromises()
 
     expect(startDemoSessionMock).toHaveBeenCalledTimes(1)
@@ -566,5 +674,115 @@ describe('public no-login sample ward demo', () => {
     expect(source).toContain('@media (max-width: 767px)')
     expect(source).toContain('--employee-col-width: 96px;')
     expect(source).toContain('position: static;')
+  })
+
+  it('computes demo onboarding proofs and handles DemoHeadNurseChecklist interactions', async () => {
+    const employees: Employee[] = [
+      {
+        id: 'p-1',
+        organizationId: DEFAULT_DEMO_ORGANIZATION_ID,
+        employeeId: 'N04',
+        name: '정다래Q',
+        availableShifts: ['D', 'E', 'N', 'O'],
+        preceptorId: null,
+      },
+      {
+        id: 't-1',
+        organizationId: DEFAULT_DEMO_ORGANIZATION_ID,
+        employeeId: 'N07',
+        name: '이민지',
+        availableShifts: ['D', 'E', 'N', 'O'],
+        preceptorId: 'p-1',
+      },
+      {
+        id: 'p-2',
+        organizationId: DEFAULT_DEMO_ORGANIZATION_ID,
+        employeeId: 'N17',
+        name: '정유나Q',
+        availableShifts: ['D', 'E', 'N', 'O'],
+        preceptorId: null,
+      },
+    ]
+
+    const assignments = {
+      'p-1': { '2026-05-01': 'D', '2026-05-02': 'E' },
+      't-1': { '2026-05-01': 'D', '2026-05-02': 'E' },
+      'p-2': { '2026-05-07': 'E' },
+    }
+
+    const pairs = buildDemoPreceptorPairProofs(employees, assignments, '2026-05')
+    expect(pairs).toHaveLength(1)
+    expect(pairs[0]).toMatchObject({
+      preceptorName: '정다래Q',
+      precepteeName: '이민지',
+      matchedDays: 2,
+      totalDays: 2,
+      isFullMatch: true,
+    })
+
+    const unfulfilled = buildDemoUnfulfilledOffItems({
+      employees,
+      assignments,
+      offRequests: { 'p-2': { '2026-05-07': 'O' } },
+      offRequestNotes: {},
+      offRequestResults: [
+        {
+          employeeId: 'p-2',
+          date: '2026-05-07',
+          requestNote: null,
+          fulfilled: false,
+          reason: '요청된 Off가 배정되지 않았습니다.',
+        },
+      ],
+    })
+    expect(unfulfilled).toEqual([
+      {
+        employeeId: 'p-2',
+        employeeCode: 'N17',
+        employeeName: '정유나Q',
+        date: '2026-05-07',
+        actualAssignment: 'E',
+        reason: '요청된 Off가 배정되지 않았습니다.',
+      },
+    ])
+
+    expect(findEmployeeCalendarPage(employees, 'p-2', 2)).toBe(2)
+
+    const wrapper = mount(DemoHeadNurseChecklist, {
+      props: {
+        preceptorPairs: pairs,
+        unfulfilledOffItems: unfulfilled,
+        totalOffRequests: 50,
+        fulfilledOffRequests: 46,
+        offReflectionRate: 92,
+      },
+    })
+
+    await wrapper.get('[data-test="demo-question-preceptor"]').trigger('click')
+    expect(wrapper.emitted('inspect-preceptor-pairs')?.[0]).toEqual([])
+    expect(wrapper.get('[data-test="demo-checklist-answer"]').text()).toContain('1쌍 100% 동반 배정')
+
+    await wrapper.get('[data-test="demo-pair-pill"]').trigger('click')
+    expect(wrapper.emitted('inspect-preceptor-pairs')?.[1]).toEqual([
+      { employeeIds: ['p-1', 't-1'], focusEmployeeId: 'p-1' },
+    ])
+
+    await wrapper.get('[data-test="demo-question-off-requests"]').trigger('click')
+    expect(wrapper.get('[data-test="demo-checklist-answer"]').text()).toContain(
+      '최소 인력·연속 근무 가이드라인 준수를 위해 자동 조정',
+    )
+    expect(wrapper.get('[data-test="demo-unfulfilled-off-item"]').text()).toContain('5/7 정유나Q(N17) → E 배정')
+    await wrapper.get('[data-test="demo-open-off-request-modal"]').trigger('click')
+    expect(wrapper.emitted('open-off-request-modal')).toHaveLength(1)
+
+    await wrapper.get('[data-test="demo-question-fairness"]').trigger('click')
+    expect(wrapper.emitted('navigate-fairness')).toHaveLength(1)
+
+    await wrapper.get('[data-test="demo-checklist-close"]').trigger('click')
+    expect(wrapper.find('[data-test="demo-head-nurse-checklist"]').exists()).toBe(false)
+    await wrapper.get('[data-test="demo-checklist-reopen"]').trigger('click')
+    expect(wrapper.find('[data-test="demo-head-nurse-checklist"]').exists()).toBe(true)
+
+    wrapper.unmount()
   })
 })

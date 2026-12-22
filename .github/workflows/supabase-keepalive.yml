@@ -30,3 +30,9 @@ jobs:
             --data-urlencode "limit=1" \
             --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
             --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY"
+
+      - name: Warm demo-auth Edge Function
+        run: |
+          curl --show-error --silent --output /dev/null --max-time 10 \
+            "$SUPABASE_URL/functions/v1/demo-auth" \
+            --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" || true

@@ -1,5 +1,6 @@
 import {
   DEFAULT_DEMO_ORGANIZATION_ID,
+  DEFAULT_DEMO_ORGANIZATION_NAME,
   DEFAULT_DEMO_SCHEDULE_KEY,
 } from '@/utils/demoMode'
 
@@ -8,6 +9,7 @@ export interface DemoSessionResponseData {
   refreshToken: string
   expiresIn: number | null
   organizationId: string
+  organizationName: string
   defaultScheduleKey: string
 }
 
@@ -87,6 +89,8 @@ export async function requestDemoSession(
     refreshToken,
     expiresIn: typeof payload.data.expiresIn === 'number' ? payload.data.expiresIn : null,
     organizationId: (payload.data.organizationId ?? '').trim() || DEFAULT_DEMO_ORGANIZATION_ID,
+    organizationName:
+      (payload.data.organizationName ?? '').trim() || DEFAULT_DEMO_ORGANIZATION_NAME,
     defaultScheduleKey:
       (payload.data.defaultScheduleKey ?? '').trim() || DEFAULT_DEMO_SCHEDULE_KEY,
   }

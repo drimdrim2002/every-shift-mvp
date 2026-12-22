@@ -116,6 +116,7 @@
             class="data-row"
             :class="getEmployeeRowClass(employee.id)"
             :data-employee-id="employee.id"
+            :data-highlighted="isHighlightedEmployee(employee.id) ? 'true' : undefined"
             :data-test="getPairDisplayMeta(employee.id) ? 'preceptor-pair-row' : undefined"
           >
             <td
@@ -385,6 +386,7 @@ interface Props {
   allowPreRunFallbackWhenEmpty?: boolean;
   selectedEmployeeId?: string | null;
   selectedEmployeeIds?: string[];
+  highlightedEmployeeIds?: string[];
   pairDisplayMetaByEmployeeId?: Record<string, PreceptorPairDisplayMeta>;
   selectedDates?: string[];
   planningInteractionMode?: 'toggle' | 'select';
@@ -424,6 +426,7 @@ const props = withDefaults(defineProps<Props>(), {
   showLastMonth: false,
   selectedEmployeeId: null,
   selectedEmployeeIds: () => [],
+  highlightedEmployeeIds: () => [],
   pairDisplayMetaByEmployeeId: () => ({}),
   selectedDates: () => [],
   planningInteractionMode: 'toggle',
@@ -454,6 +457,7 @@ const selectedEmployeeIdSet = computed(() => {
 
   return new Set<string>();
 });
+const highlightedEmployeeIdSet = computed(() => new Set(props.highlightedEmployeeIds));
 
 // 성능 측정
 if (import.meta.env.DEV) {
@@ -630,6 +634,10 @@ function isSelectedEmployee(employeeId: string): boolean {
   return selectedEmployeeIdSet.value.has(employeeId);
 }
 
+function isHighlightedEmployee(employeeId: string): boolean {
+  return highlightedEmployeeIdSet.value.has(employeeId);
+}
+
 function getPairDisplayMeta(employeeId: string): PreceptorPairDisplayMeta | null {
   return props.pairDisplayMetaByEmployeeId[employeeId] ?? null;
 }
@@ -658,6 +666,10 @@ function isPlanningCellSelected(employeeId: string, date: string): boolean {
 }
 
 function getEmployeeRowClass(employeeId: string) {
+  if (isHighlightedEmployee(employeeId)) {
+    return 'demo-highlighted-row border-l-4 border-amber-500 bg-amber-50/90';
+  }
+
   if (!getPairDisplayMeta(employeeId)) {
     return undefined;
   }
@@ -668,6 +680,7 @@ function getEmployeeRowClass(employeeId: string) {
 function getEmployeeCellClass(employeeId: string) {
   return {
     'bg-emerald-50': isSelectedEmployee(employeeId),
+    '!bg-amber-100/90': isHighlightedEmployee(employeeId),
   };
 }
 
@@ -678,6 +691,7 @@ function getCellClass(date: GridColumn, employeeId: string) {
     'bg-emerald-50/70': !date.isLastMonth && isSelectedEmployee(employeeId),
     'bg-sky-50': !date.isLastMonth && selectedDateSet.value.has(date.date),
     'ring-1 ring-inset ring-sky-200': !date.isLastMonth && selectedDateSet.value.has(date.date),
+    '!bg-amber-50/70': !date.isLastMonth && isHighlightedEmployee(employeeId),
   };
 }
 

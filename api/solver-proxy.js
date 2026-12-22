@@ -324,16 +324,28 @@ async function handleKeepaliveRequest(req, res) {
   }
 
   res.setHeader('cache-control', 'no-store');
-  const keepaliveUrl = `${supabaseConfig.supabaseUrl.replace(/\/$/, '')}/rest/v1/organizations?select=id&limit=1`;
+  const supabaseOrigin = supabaseConfig.supabaseUrl.replace(/\/$/, '');
+  const keepaliveUrl = `${supabaseOrigin}/rest/v1/organizations?select=id&limit=1`;
+  const demoAuthWarmUrl = `${supabaseOrigin}/functions/v1/demo-auth`;
 
   try {
-    const response = await fetch(keepaliveUrl, {
-      method: 'GET',
-      headers: {
-        apikey: supabaseConfig.anonKey,
-        Authorization: `Bearer ${supabaseConfig.anonKey}`,
-      },
-    });
+    const [response, demoAuthWarmed] = await Promise.all([
+      fetch(keepaliveUrl, {
+        method: 'GET',
+        headers: {
+          apikey: supabaseConfig.anonKey,
+          Authorization: `Bearer ${supabaseConfig.anonKey}`,
+        },
+      }),
+      fetch(demoAuthWarmUrl, {
+        method: 'GET',
+        headers: {
+          apikey: supabaseConfig.anonKey,
+        },
+      })
+        .then((warmResponse) => warmResponse.ok)
+        .catch(() => false),
+    ]);
 
     if (!response.ok) {
       console.error('[solver-proxy] Supabase keepalive returned non-OK status:', response.status);
@@ -353,6 +365,7 @@ async function handleKeepaliveRequest(req, res) {
 
     sendJson(res, 200, {
       ok: true,
+      demoAuthWarmed,
       checkedAt: new Date().toISOString(),
     });
   } catch (error) {

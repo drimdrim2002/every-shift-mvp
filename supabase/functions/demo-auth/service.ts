@@ -1,5 +1,6 @@
 export const DEFAULT_DEMO_USER_EMAIL = 'demo@everyshift.co.kr';
 export const DEFAULT_DEMO_ORGANIZATION_ID = '00000000-0000-0000-0000-0000000000d0';
+export const DEFAULT_DEMO_ORGANIZATION_NAME = '종합병원 · 내과계 병동 [MAIN]';
 export const DEFAULT_DEMO_SCHEDULE_KEY = 'sch_de0020260501';
 
 export type DemoAuthErrorCode =
@@ -107,6 +108,7 @@ export interface DemoAuthAnonClient {
 export interface DemoSessionConfig {
   demoEmail?: string;
   demoOrganizationId?: string;
+  demoOrganizationName?: string;
   defaultScheduleKey?: string;
 }
 
@@ -115,6 +117,7 @@ export interface DemoSessionPayload {
   refreshToken: string;
   expiresIn: number | null;
   organizationId: string;
+  organizationName?: string;
   defaultScheduleKey: string;
 }
 
@@ -135,19 +138,29 @@ async function ensureDemoMembershipAndProfile(
 
   const nowIso = new Date().toISOString();
 
-  const { error: profileError } = await serviceClient.from('profiles').upsert(
-    {
-      id: userId,
-      global_role: 'user',
-      account_status: 'active',
-      organization_id: organizationId,
-      role: null,
-      status: 'active',
-      display_name: '샘플 병동 체험',
-      updated_at: nowIso,
-    },
-    { onConflict: 'id' }
-  );
+  const [{ error: profileError }, { data: existingMembership, error: selectError }] =
+    await Promise.all([
+      serviceClient.from('profiles').upsert(
+        {
+          id: userId,
+          global_role: 'user',
+          account_status: 'active',
+          organization_id: organizationId,
+          role: null,
+          status: 'active',
+          display_name: '샘플 병동 체험',
+          updated_at: nowIso,
+        },
+        { onConflict: 'id' }
+      ),
+      serviceClient
+        .from('organization_memberships')
+        .select('id, role, status')
+        .eq('user_id', userId)
+        .eq('organization_id', organizationId)
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
   if (profileError) {
     throw new DemoAuthServiceError(
@@ -156,14 +169,6 @@ async function ensureDemoMembershipAndProfile(
       500
     );
   }
-
-  const { data: existingMembership, error: selectError } = await serviceClient
-    .from('organization_memberships')
-    .select('id, role, status')
-    .eq('user_id', userId)
-    .eq('organization_id', organizationId)
-    .limit(1)
-    .maybeSingle();
 
   if (selectError) {
     throw new DemoAuthServiceError(
@@ -224,6 +229,9 @@ export async function issueDemoSession(
 ): Promise<DemoSessionPayload> {
   const demoEmail = (config.demoEmail ?? DEFAULT_DEMO_USER_EMAIL).trim().toLowerCase();
   const organizationId = (config.demoOrganizationId ?? DEFAULT_DEMO_ORGANIZATION_ID).trim();
+  const organizationName =
+    (config.demoOrganizationName ?? DEFAULT_DEMO_ORGANIZATION_NAME).trim() ||
+    DEFAULT_DEMO_ORGANIZATION_NAME;
   const defaultScheduleKey = (config.defaultScheduleKey ?? DEFAULT_DEMO_SCHEDULE_KEY).trim();
 
   const desiredAppMetadata = {
@@ -298,12 +306,13 @@ export async function issueDemoSession(
     hashedToken = refreshedLink.data?.properties?.hashed_token ?? hashedToken;
   }
 
-  await ensureDemoMembershipAndProfile(serviceClient, demoUser.id, organizationId);
-
-  const verifyResult = await anonClient.auth.verifyOtp({
-    token_hash: hashedToken,
-    type: 'magiclink',
-  });
+  const [, verifyResult] = await Promise.all([
+    ensureDemoMembershipAndProfile(serviceClient, demoUser.id, organizationId),
+    anonClient.auth.verifyOtp({
+      token_hash: hashedToken,
+      type: 'magiclink',
+    }),
+  ]);
 
   const session = verifyResult.data?.session ?? null;
   if (verifyResult.error || !session?.access_token || !session?.refresh_token) {
@@ -319,6 +328,7 @@ export async function issueDemoSession(
     refreshToken: session.refresh_token,
     expiresIn: typeof session.expires_in === 'number' ? session.expires_in : null,
     organizationId,
+    organizationName,
     defaultScheduleKey,
   };
 }

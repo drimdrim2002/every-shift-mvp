@@ -39,6 +39,8 @@
                 data-test="public-hero-demo"
                 :to="PUBLIC_DEMO_ROUTE_PATH"
                 class="col-span-2 inline-flex min-h-11 items-center justify-center rounded-md bg-emerald-700 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800"
+                @mouseenter="handleWarmDemoEntry"
+                @focus="handleWarmDemoEntry"
               >
                 로그인 없이 샘플 병동 바로 보기
               </RouterLink>
@@ -132,6 +134,8 @@
               data-test="public-bottom-demo"
               :to="PUBLIC_DEMO_ROUTE_PATH"
               class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-500 sm:w-auto"
+              @mouseenter="handleWarmDemoEntry"
+              @focus="handleWarmDemoEntry"
             >
               샘플 병동 바로 보기
             </RouterLink>
@@ -159,6 +163,10 @@ import LandingProductPreview from '@/components/public/LandingProductPreview.vue
 import { getPublicInquiryFormUrl } from '@/config/publicInquiry'
 import { PUBLIC_DEMO_ROUTE_PATH, SIGNUP_ROUTE_PATH } from '@/constants/routes'
 import {
+  prefetchDemoRouteChunks,
+  prewarmDemoEdgeFunctions,
+} from '@/utils/demoPrefetch'
+import {
   publicLandingHero,
   visiblePublicLandingSections,
   type LandingPreviewVariant,
@@ -174,6 +182,11 @@ const signupRouteLocation: RouteLocationRaw = {
 }
 
 const inquiryFormUrl = getPublicInquiryFormUrl()
+
+function handleWarmDemoEntry() {
+  prefetchDemoRouteChunks()
+  prewarmDemoEdgeFunctions({ includePhase2Schedule: false })
+}
 const sectionRefs = new Map<string, Element>()
 const visibleSectionIds = ref<Set<string>>(createVisibleSectionIds())
 const isRevealEnabled = ref(false)

@@ -26,6 +26,26 @@ export function useScheduleGrid() {
     updated_at?: string;
   }
 
+  function initializeEmployeeMaps(nextEmployees: Employee[]) {
+    const initialAssignments: AssignmentMap = {};
+    const initialOffReasons: OffReasonMap = {};
+    const initialComments: CommentMap = {};
+    nextEmployees.forEach(emp => {
+      initialAssignments[emp.id] = {};
+      initialOffReasons[emp.id] = {};
+      initialComments[emp.id] = {};
+    });
+    assignments.value = initialAssignments;
+    offReasons.value = initialOffReasons;
+    comments.value = initialComments;
+    return { initialAssignments, initialOffReasons, initialComments };
+  }
+
+  function setEmployees(nextEmployees: Employee[]) {
+    employees.value = [...nextEmployees];
+    initializeEmployeeMaps(employees.value);
+  }
+
   // 직원 목록 로드
   async function loadEmployees(orgId: string) {
     loading.value = true;
@@ -57,17 +77,9 @@ export function useScheduleGrid() {
       console.log('[loadEmployees] Last 3 employees:', employees.value.slice(-3).map(e => ({ id: e.id, name: e.name })));
 
       // 초기 assignments 객체 생성
-      const initialAssignments: AssignmentMap = {};
-      const initialOffReasons: OffReasonMap = {};
-      const initialComments: CommentMap = {};
-      employees.value.forEach(emp => {
-        initialAssignments[emp.id] = {};
-        initialOffReasons[emp.id] = {};
-        initialComments[emp.id] = {};
-      });
-      assignments.value = initialAssignments;
-      offReasons.value = initialOffReasons;
-      comments.value = initialComments;
+      const { initialAssignments, initialOffReasons, initialComments } = initializeEmployeeMaps(
+        employees.value
+      );
 
       console.log('[loadEmployees] Initial assignments keys:', Object.keys(initialAssignments).length);
       console.log('[loadEmployees] Initial offReasons keys:', Object.keys(initialOffReasons).length);
@@ -157,6 +169,7 @@ export function useScheduleGrid() {
     lastMonthDays,
     statistics,
     loadEmployees,
+    setEmployees,
     generateDates,
     setAssignment,
     getAssignment,

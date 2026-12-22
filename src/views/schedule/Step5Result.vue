@@ -54,6 +54,18 @@
           </div>
         </section>
 
+        <DemoHeadNurseChecklist
+          v-if="isDemo && shouldShowResultDetails"
+          :preceptor-pairs="demoPreceptorPairs"
+          :unfulfilled-off-items="demoUnfulfilledOffItems"
+          :total-off-requests="complianceResult.offRequests.totalRequests"
+          :fulfilled-off-requests="complianceResult.offRequests.fulfilledRequests"
+          :off-reflection-rate="complianceResult.offRequests.reflectionRate"
+          @inspect-preceptor-pairs="handleDemoInspectPreceptorPairs"
+          @open-off-request-modal="handleDemoOpenOffRequestModal"
+          @navigate-fairness="handleDemoNavigateFairness"
+        />
+
         <section
           v-if="shouldShowStatusCard"
           data-test="step5-result-status-summary"
@@ -286,6 +298,7 @@
                   :allow-pre-run-fallback-when-empty="allowPreRunFallbackWhenEmpty"
                   :readonly="isReadonlyGrid"
                   :show-last-month="true"
+                  :highlighted-employee-ids="demoHighlightedEmployeeIds"
                   :pair-display-meta-by-employee-id="pairDisplayMetaByEmployeeId"
                   result-cell-layout="single-box"
                   @update:assignment="handleAssignmentUpdate"
@@ -699,9 +712,11 @@
 <script setup lang="ts">
 import dayjs from 'dayjs';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { getActivePinia } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import { NCard, NButton, NBadge, NProgress, NAlert, NInputNumber, NSpin, NModal, NPagination } from 'naive-ui';
 import AppContainer from '@/components/layout/AppContainer.vue';
+import DemoHeadNurseChecklist from '@/components/demo/DemoHeadNurseChecklist.vue';
 import StepIndicator from '@/components/schedule/StepIndicator.vue';
 import ScheduleGrid from '@/components/schedule/ScheduleGrid.vue';
 import { useAISolver } from '@/composables/useAISolver';
@@ -712,6 +727,7 @@ import ScheduleCompliancePanel from '@/components/schedule/review/ScheduleCompli
 import ScheduleOffRequestGroupList from '@/components/schedule/review/ScheduleOffRequestGroupList.vue';
 import EmployeeResultDetail from '@/components/schedule/review/EmployeeResultDetail.vue';
 import { useAuthStore } from '@/stores/auth';
+import { useRbacStore } from '@/stores/rbac';
 import { useScheduleStore } from '@/stores/schedule';
 import { useOrganizationStore } from '@/stores/organization';
 import {
@@ -748,8 +764,15 @@ import {
   buildStep4RouteLocation,
   getAppHomeRoutePath,
   getScheduleStepRoutePath,
+  getWorkPerformanceRoutePath,
   parseStep5RouteQuery,
 } from '@/constants/routes';
+import {
+  buildDemoPreceptorPairProofs,
+  buildDemoUnfulfilledOffItems,
+  findEmployeeCalendarPage,
+} from '@/utils/demoOnboarding';
+import { prefetchDemoWorkPerformanceChunk } from '@/utils/demoPrefetch';
 import {
   buildRollingHistoryWindow,
   mergeAssignmentMapsWithFallback,
@@ -785,7 +808,9 @@ const CALENDAR_PAGE_SIZE = 10;
 const calendarPage = ref(1);
 const authStore = useAuthStore();
 const scheduleStore = useScheduleStore();
-const { guardDemoWrite, notifyDemoExcelDownloaded } = useDemoGuard();
+const { isDemo, guardDemoWrite, notifyDemoExcelDownloaded } = useDemoGuard();
+const demoHighlightedEmployeeIds = ref<string[]>([]);
+let demoHighlightTimer: number | null = null;
 const organizationStore = useOrganizationStore();
 const scheduleSolverRequest = useScheduleSolverRequest();
 
@@ -888,6 +913,87 @@ const paginatedEmployeeRangeLabel = computed(() => {
   return `${start}–${end}번째`;
 });
 const pairDisplayMetaByEmployeeId = computed(() => getPreceptorPairDisplayMeta(grid.employees.value));
+const demoPreceptorPairs = computed(() => {
+  if (!isDemo.value) {
+    return [];
+  }
+  return buildDemoPreceptorPairProofs(
+    grid.employees.value,
+    grid.assignments.value,
+    scheduleStore.basicInfo?.month ?? '',
+  );
+});
+const demoUnfulfilledOffItems = computed(() => {
+  if (!isDemo.value) {
+    return [];
+  }
+  return buildDemoUnfulfilledOffItems({
+    employees: grid.employees.value,
+    assignments: grid.assignments.value,
+    offRequests: offRequestsCurrentMonth.value,
+    offRequestNotes: offRequestNotesCurrentMonth.value,
+    offRequestResults: selectedEmployeeOffRequestResults.value,
+  });
+});
+
+function clearDemoHighlightTimer() {
+  if (demoHighlightTimer !== null) {
+    window.clearTimeout(demoHighlightTimer);
+    demoHighlightTimer = null;
+  }
+}
+
+async function handleDemoInspectPreceptorPairs(payload?: {
+  employeeIds?: string[];
+  focusEmployeeId?: string;
+}) {
+  resultViewMode.value = 'site';
+
+  const fallbackIds = demoPreceptorPairs.value.flatMap((pair) => [
+    pair.preceptorId,
+    pair.precepteeId,
+  ]);
+  const targetIds =
+    payload?.employeeIds && payload.employeeIds.length > 0
+      ? payload.employeeIds
+      : fallbackIds;
+  const focusEmployeeId = payload?.focusEmployeeId ?? targetIds[0] ?? null;
+
+  if (focusEmployeeId) {
+    calendarPage.value = findEmployeeCalendarPage(
+      displayEmployees.value,
+      focusEmployeeId,
+      CALENDAR_PAGE_SIZE,
+    );
+  }
+
+  demoHighlightedEmployeeIds.value = targetIds;
+  clearDemoHighlightTimer();
+  demoHighlightTimer = window.setTimeout(() => {
+    demoHighlightedEmployeeIds.value = [];
+    demoHighlightTimer = null;
+  }, 4500);
+
+  await nextTick();
+  const selector = focusEmployeeId
+    ? `[data-test="step5-calendar-scroll-region"] tr[data-employee-id="${focusEmployeeId}"]`
+    : '[data-test="step5-calendar-scroll-region"] tr[data-test="preceptor-pair-row"]';
+  const targetRow =
+    document.querySelector(selector) ??
+    document.querySelector('[data-test="step5-calendar-scroll-region"] tr[data-test="preceptor-pair-row"]');
+  targetRow?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+}
+
+function handleDemoOpenOffRequestModal() {
+  isOffRequestModalOpen.value = true;
+}
+
+function handleDemoNavigateFairness() {
+  void router.push({
+    path: getWorkPerformanceRoutePath(),
+    query: { from: 'demo-guide' },
+  });
+}
 const EMPTY_PRIMARY_ACTION: SchedulePrimaryAction = {
   kind: 'none',
   targetVersionId: null,
@@ -2722,10 +2828,27 @@ async function syncPreviewWorkspace(options: {
   syncOriginal?: boolean;
   clearChanges?: boolean;
   forceAssignmentSync?: boolean;
+  prefetchedScheduleStatus?: ScheduleStatusRow;
+  skipPreferencesLoad?: boolean;
 } = {}) {
-  const schedule = (await getScheduleStatus(ensureScheduleId())) as ScheduleStatusRow;
-  applyScheduleStatus(schedule);
-  await loadPreferencesForDisplay();
+  let schedule: ScheduleStatusRow;
+  if (options.prefetchedScheduleStatus) {
+    schedule = options.prefetchedScheduleStatus;
+    applyScheduleStatus(schedule);
+    if (!options.skipPreferencesLoad) {
+      await loadPreferencesForDisplay();
+    }
+  } else if (options.skipPreferencesLoad) {
+    schedule = (await getScheduleStatus(ensureScheduleId())) as ScheduleStatusRow;
+    applyScheduleStatus(schedule);
+  } else {
+    const [fetchedSchedule] = await Promise.all([
+      getScheduleStatus(ensureScheduleId()) as Promise<ScheduleStatusRow>,
+      loadPreferencesForDisplay(),
+    ]);
+    schedule = fetchedSchedule;
+    applyScheduleStatus(schedule);
+  }
 
   const shouldResumePolling = (
     getActiveSolvingVersionId() !== null
@@ -3047,21 +3170,56 @@ async function loadStep5InitialData() {
 
   try {
     const shouldAutoStart = parseStep5RouteQuery(route.query).autoStart;
-    await hub.hydrate();
+    const activePinia = getActivePinia();
+    const knownOrganizationId =
+      scheduleStore.basicInfo?.organizationId ??
+      (activePinia ? useRbacStore(activePinia).selectedOrganizationId : null);
+
+    if (knownOrganizationId) {
+      await Promise.all([
+        hub.hydrate(),
+        organizationStore.loadOrganization(knownOrganizationId),
+      ]);
+    } else {
+      await hub.hydrate();
+    }
+
     if (!scheduleStore.basicInfo) {
       throw new Error('근무표 정보를 다시 불러오지 못했습니다. 이전 단계부터 다시 진행해주세요.');
     }
-    await organizationStore.loadOrganization(scheduleStore.basicInfo.organizationId);
+
+    if (organizationStore.current?.id !== scheduleStore.basicInfo.organizationId) {
+      await organizationStore.loadOrganization(scheduleStore.basicInfo.organizationId);
+    }
+
     syncBasicInfoFromOrganizationStore();
-    await grid.loadEmployees(scheduleStore.basicInfo.organizationId);
+    if (
+      typeof grid.setEmployees === 'function' &&
+      organizationStore.current?.id === scheduleStore.basicInfo.organizationId &&
+      organizationStore.employees.length > 0
+    ) {
+      grid.setEmployees(organizationStore.employees);
+    } else {
+      await grid.loadEmployees(scheduleStore.basicInfo.organizationId);
+    }
     grid.generateDates(scheduleStore.basicInfo.month, 0);
-    await loadPreviousMonthFallback();
+
+    const [, prefetchedScheduleStatus] = await Promise.all([
+      loadPreviousMonthFallback(),
+      getScheduleStatus(ensureScheduleId()) as Promise<ScheduleStatusRow>,
+      loadPreferencesForDisplay(),
+    ]);
     await syncPreviewWorkspace({
       syncOriginal: true,
       clearChanges: true,
+      prefetchedScheduleStatus,
+      skipPreferencesLoad: true,
     });
     await consumeRouteAutoStart(shouldAutoStart);
     hasInitialLoadCompleted.value = true;
+    if (isDemo.value) {
+      prefetchDemoWorkPerformanceChunk();
+    }
   } catch (error) {
     const errorMessage = toInitialLoadErrorMessage(error);
     console.warn('데이터 로드 중 오류:', error);
@@ -3082,6 +3240,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  clearDemoHighlightTimer();
   solver.stopPolling();
   stopAssignmentsRefresh();
   resetRealtimeState();
@@ -3149,6 +3308,9 @@ watch(
     scheduleStore.basicInfo?.month ?? null,
   ],
   async ([newOrganizationId, newMonth], [oldOrganizationId, oldMonth]) => {
+    if (isInitialLoading.value) {
+      return;
+    }
     if (newOrganizationId === oldOrganizationId && newMonth === oldMonth) {
       return;
     }
@@ -3167,6 +3329,13 @@ watch(
 );
 
 watch(() => solver.status.value, async (newStatus) => {
+  if (isInitialLoading.value) {
+    if (newStatus === 'complete' || newStatus === 'changed') {
+      resultViewMode.value = 'site';
+    }
+    return;
+  }
+
   if (newStatus === 'running') {
     startAssignmentsRefresh();
   } else {

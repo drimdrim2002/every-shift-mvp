@@ -5,7 +5,7 @@ import { loadAllOrganizations } from '@/api/organization'
 import { supabase } from '@/api/supabase'
 import { useOrganizationStore } from '@/stores/organization'
 import { useScheduleStore } from '@/stores/schedule'
-import { isDemoUser } from '@/utils/demoMode'
+import { DEFAULT_DEMO_ORGANIZATION_NAME, isDemoUser } from '@/utils/demoMode'
 import {
   buildAccessAbilities,
   buildOrganizationOptions,
@@ -245,20 +245,39 @@ async function loadSuperOrganizationOptions(): Promise<OrganizationOption[]> {
   }
 }
 
-async function loadDatabaseAccessContextSeed(userId: string): Promise<AuthContextSeed | null> {
-  const [{ data: profile, error: profileError }, { data: memberships, error: membershipsError }] =
-    await Promise.all([
-      supabase
-        .from('profiles')
-        .select('global_role, account_status, organization_id, role, status')
-        .eq('id', userId)
+async function loadDatabaseAccessContextSeed(
+  userId: string,
+  options: { isDemo?: boolean } = {},
+): Promise<AuthContextSeed | null> {
+  const signupRequestPromise = options.isDemo
+    ? Promise.resolve({ data: null as SignupRequestAccessRow | null, error: null })
+    : supabase
+        .from('signup_requests')
+        .select('organization_id, status, review_note, created_at')
+        .eq('requester_user_id', userId)
+        .eq('requested_role', 'admin')
+        .in('status', ['pending', 'rejected'])
+        .order('created_at', { ascending: false })
         .limit(1)
-        .maybeSingle<ProfileAccessRow>(),
-      supabase
-        .from('organization_memberships')
-        .select('id, organization_id, role, status, approved_at, created_at, rejection_reason')
-        .eq('user_id', userId),
-    ])
+        .maybeSingle<SignupRequestAccessRow>()
+
+  const [
+    { data: profile, error: profileError },
+    { data: memberships, error: membershipsError },
+    { data: signupRequest, error: signupRequestError },
+  ] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('global_role, account_status, organization_id, role, status')
+      .eq('id', userId)
+      .limit(1)
+      .maybeSingle<ProfileAccessRow>(),
+    supabase
+      .from('organization_memberships')
+      .select('id, organization_id, role, status, approved_at, created_at, rejection_reason')
+      .eq('user_id', userId),
+    signupRequestPromise,
+  ])
 
   if (profileError) {
     throw new Error(profileError.message)
@@ -267,16 +286,6 @@ async function loadDatabaseAccessContextSeed(userId: string): Promise<AuthContex
   if (membershipsError) {
     throw new Error(membershipsError.message)
   }
-
-  const { data: signupRequest, error: signupRequestError } = await supabase
-    .from('signup_requests')
-    .select('organization_id, status, review_note, created_at')
-    .eq('requester_user_id', userId)
-    .eq('requested_role', 'admin')
-    .in('status', ['pending', 'rejected'])
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle<SignupRequestAccessRow>()
 
   if (signupRequestError) {
     console.warn('[rbac] Failed to hydrate signup-request fallback state:', signupRequestError.message)
@@ -437,7 +446,9 @@ export const useRbacStore = defineStore('rbac', () => {
 
     pendingAccessContextLoad = (async () => {
       try {
-        const databaseSeed = await loadDatabaseAccessContextSeed(userId)
+        const databaseSeed = await loadDatabaseAccessContextSeed(userId, {
+          isDemo: isDemoUser(sessionUser.value),
+        })
         if (sessionUser.value?.id !== userId) {
           return
         }
@@ -463,6 +474,51 @@ export const useRbacStore = defineStore('rbac', () => {
     })
 
     await pendingAccessContextLoad
+  }
+
+  function hydrateDemoAccessContext(
+    user: User,
+    organizationId: string,
+    organizationName?: string | null,
+  ) {
+    if (!isDemoUser(user)) {
+      setSessionUser(user)
+      void ensureAccessContextLoaded()
+      return
+    }
+
+    const trimmedOrganizationId = organizationId.trim()
+    const resolvedOrganizationName =
+      organizationName?.trim() || DEFAULT_DEMO_ORGANIZATION_NAME
+    const demoContext: AuthContext = {
+      profile: {
+        userId: user.id,
+        globalRole: 'user',
+        accountStatus: 'active',
+      },
+      memberships: [
+        {
+          organizationId: trimmedOrganizationId,
+          organizationName: resolvedOrganizationName,
+          role: 'user',
+          status: 'approved',
+        },
+      ],
+      currentOrganizationId: trimmedOrganizationId,
+    }
+
+    sessionUser.value = user
+    hydratedContext.value = demoContext
+    organizationOptions.value = [
+      {
+        id: trimmedOrganizationId,
+        name: resolvedOrganizationName,
+        membershipRole: 'user',
+      },
+    ]
+    selectedOrganizationId.value = trimmedOrganizationId
+    persistSelectedOrganizationId(user.id, trimmedOrganizationId)
+    accessContextLoaded.value = true
   }
 
   function setSessionUser(user: User | null) {
@@ -515,6 +571,7 @@ export const useRbacStore = defineStore('rbac', () => {
     abilities,
     effectiveMembership,
     ensureAccessContextLoaded,
+    hydrateDemoAccessContext,
     organizationOptions,
     selectedOrganizationId,
     selectOrganization,

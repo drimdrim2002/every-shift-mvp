@@ -120,12 +120,15 @@ export const useAuthStore = defineStore('auth', () => {
       const rbacStore = useRbacStore()
 
       if (user.value && isDemoUser(user.value)) {
-        await rbacStore.ensureAccessContextLoaded()
         const existingDemoOrgId =
           getDemoOrganizationIdFromUser(user.value) ?? DEFAULT_DEMO_ORGANIZATION_ID
         if (rbacStore.selectedOrganizationId !== existingDemoOrgId) {
-          await rbacStore.selectOrganization(existingDemoOrgId)
+          rbacStore.hydrateDemoAccessContext(user.value, existingDemoOrgId)
         }
+        useScheduleStore().syncWithAccessScope({
+          userId: user.value.id,
+          organizationId: existingDemoOrgId,
+        })
 
         return {
           success: true as const,
@@ -154,10 +157,20 @@ export const useAuthStore = defineStore('auth', () => {
         throw new Error('데모 사용자 세션을 초기화하지 못했습니다.')
       }
 
-      await syncAndHydrateAuthUser(sessionUser)
-      if (rbacStore.selectedOrganizationId !== demoSession.organizationId) {
-        await rbacStore.selectOrganization(demoSession.organizationId)
+      const previousUserId = user.value?.id ?? null
+      user.value = sessionUser
+      if (previousUserId !== sessionUser.id) {
+        useOrganizationStore().resetContext()
       }
+      rbacStore.hydrateDemoAccessContext(
+        sessionUser,
+        demoSession.organizationId,
+        demoSession.organizationName,
+      )
+      useScheduleStore().syncWithAccessScope({
+        userId: sessionUser.id,
+        organizationId: demoSession.organizationId,
+      })
 
       return {
         success: true as const,

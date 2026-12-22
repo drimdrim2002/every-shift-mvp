@@ -144,14 +144,24 @@ export const useOrganizationStore = defineStore('organization', () => {
         foundation: resolved.authScope?.foundation ?? null,
       }
 
-      // 직원 목록
-      const { data: empData, error: empError } = await supabase
-        .from('employees')
-        .select('*')
-        .eq('organization_id', resolvedOrgId)
-        .order('employee_id', { ascending: true })
+      // 직원 목록 및 시프트 정의 병렬 조회
+      const [
+        { data: empData, error: empError },
+        { data: shiftData, error: shiftError },
+      ] = await Promise.all([
+        supabase
+          .from('employees')
+          .select('*')
+          .eq('organization_id', resolvedOrgId)
+          .order('employee_id', { ascending: true }),
+        supabase
+          .from('shifts')
+          .select('*')
+          .eq('organization_id', resolvedOrgId),
+      ])
 
       if (empError) throw empError
+      if (shiftError) throw shiftError
 
       // Snake_case to camelCase 변환
       employees.value = sortByEmployeeId(
@@ -167,14 +177,6 @@ export const useOrganizationStore = defineStore('organization', () => {
           updatedAt: emp.updated_at,
         })),
       )
-
-      // 시프트 정의
-      const { data: shiftData, error: shiftError } = await supabase
-        .from('shifts')
-        .select('*')
-        .eq('organization_id', resolvedOrgId)
-
-      if (shiftError) throw shiftError
 
       // Snake_case to camelCase 변환
       // hh:mm:ss 형태를 hh:mm로 변환

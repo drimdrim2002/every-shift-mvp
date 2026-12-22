@@ -1,6 +1,38 @@
 <template>
   <AppContainer>
     <section class="space-y-6">
+      <div
+        v-if="isDemo"
+        data-test="demo-fairness-return-bar"
+        class="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div class="min-w-0 space-y-1">
+          <span class="inline-flex items-center rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-semibold text-white">
+            체험 가이드 · 3개월 누적 공정성
+          </span>
+          <p class="break-keep text-xs font-medium leading-5 text-emerald-950 sm:text-sm">
+            <template v-if="fairnessResult">
+              3~5월 확정 근무표 기준 야간 평균 {{ formatMetricValue('night', fairnessResult.summary.night.average) }}
+              ({{ formatNumber(fairnessResult.summary.night.min) }}~{{ formatNumber(fairnessResult.summary.night.max) }}회)
+              · 휴일 근무 평균 {{ formatMetricValue('holidayWork', fairnessResult.summary.holidayWork.average) }}
+              — 직원을 클릭하면 월별 추이를 바로 확인할 수 있습니다.
+            </template>
+            <template v-else>
+              3~5월 확정 근무표의 야간·주말 누적 편차를 불러오고 있습니다.
+            </template>
+          </p>
+        </div>
+
+        <button
+          data-test="demo-back-to-schedule"
+          type="button"
+          class="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-emerald-700 bg-white px-3.5 py-1.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100"
+          @click="goBackToDemoSchedule"
+        >
+          AI 근무표로 돌아가기
+        </button>
+      </div>
+
       <div>
         <h1 class="text-2xl font-bold text-slate-900">
           근무 기록
@@ -710,7 +742,12 @@ import {
 import WorkPerformanceMonthRangePicker from '@/components/schedule/WorkPerformanceMonthRangePicker.vue'
 import { useOrganizationStore } from '@/stores/organization'
 import { useDemoGuard } from '@/composables/useDemoGuard'
-import { getScheduleResultsRoutePath, getScheduleStepRoutePath } from '@/constants/routes'
+import {
+  getScheduleResultsRoutePath,
+  getScheduleStep5RoutePath,
+  getScheduleStepRoutePath,
+} from '@/constants/routes'
+import { DEFAULT_DEMO_SCHEDULE_KEY } from '@/utils/demoMode'
 import type {
   WorkPerformanceFairnessResult,
   WorkPerformanceEmployeeResult,
@@ -1320,5 +1357,9 @@ function goToScheduleResults() {
 
 function goToCreateSchedule() {
   void router.push(getScheduleStepRoutePath(1))
+}
+
+function goBackToDemoSchedule() {
+  void router.push(getScheduleStep5RoutePath(DEFAULT_DEMO_SCHEDULE_KEY))
 }
 </script>
